@@ -1,0 +1,17 @@
+{
+  "name": "Garage des trains – Châtelet et Monceau",
+  "short_name": "Garage trains",
+  "description": "Propositions de garage des trains et locs sur les voies de Châtelet et Monceau.",
+  "lang": "fr-BE",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#00463c",
+  "theme_color": "#00463c",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,13 @@
+rules_version = '2';
+// À coller dans Firebase > Firestore Database > Règles.
+// Seuls les téléphones qui connaissent le code d'équipe (12 caractères) lisent et écrivent ses données.
+// Personne ne peut lister les équipes existantes.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /equipes/{equipe}/gares/{gare} {
+      allow read, write: if request.auth != null
+        && equipe.size() == 12
+        && gare in ['chatelet', 'monceau'];
+    }
+  }
+}
