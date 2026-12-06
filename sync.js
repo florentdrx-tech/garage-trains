@@ -1,7 +1,7 @@
 // Synchronisation en direct entre téléphones via Firebase Firestore.
 // Chaque gare est un document : equipes/{code d'équipe}/gares/{chatelet|monceau}
 // La dernière modification enregistrée fait foi pour une gare entière.
-import { FIREBASE_CONFIG } from './firebase-config.js';
+import { FIREBASE_CONFIG } from './firebase-config.js?v=3';
 
 const A = window.FaisceauApp;
 const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
