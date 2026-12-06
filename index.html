@@ -84,6 +84,7 @@ pre,.scroll{overflow-x:auto}
 .small{font-size:14px;color:var(--mute)}
 .box{background:var(--zone);border:1px solid var(--line);border-radius:12px;padding:14px;margin:14px 0}
 .ic{min-height:36px;padding:0 10px}
+.croprow td{border-bottom:0;padding-top:14px}@media(max-width:600px){.stack tr.croprow td{padding-inline-start:0}.stack tr.croprow td::before{display:none}}
 .dayrow td{background:var(--zone);font-weight:700;font-family:"Inter Tight",Inter,sans-serif;font-size:17px;padding:10px 8px;border-bottom:2px solid var(--acc)}
 @media(max-width:600px){.stack tr.dayrow td{padding-inline-start:8px}.stack tr.dayrow td::before{display:none}}
 .tm{border-top:1px solid var(--line);padding:10px 0;display:flex;flex-direction:column;gap:4px}.tm .pill{margin:2px 0}.ck{display:flex;gap:8px;align-items:center;color:var(--ink)}.ck input{width:20px;min-height:20px}
@@ -693,11 +694,20 @@ function autoDeps(){
   d._found=found}
  return out}
 /* lecture du texte (copié ou lu sur une capture d'écran) */
+/* Railcube écrit les zéros barrés (Ø) : la lecture les prend souvent pour 6, 8, 9 ou Q. On corrige ce qui est impossible :
+   un jour > 31 (« 97-12 » → 07-12), une heure > 23 (« 65:03 » → 05:03), une minute > 59, une lettre O/Q collée à des chiffres. */
+function fixZeros(l){
+ l=l.replace(/(?<=\d)[QOo](?=\d)|\b[QOo](?=\d)/g,'0');
+ l=l.replace(/\b(\d)(\d)([-.])(\d)(\d)\b/g,(m,a,b,sep,c,d)=>{let day=a+b,mon=c+d;if((+day>31||day==='00')&&/[689]/.test(a))day='0'+b;if((+mon>12||mon==='00')&&/[689]/.test(c))mon='0'+d;return day+'-'+mon});
+ l=l.replace(/\b(\d)(\d)\s*:\s*(\d)(\d)\b/g,(m,a,b,c,d)=>{let h=a+b,mi=c+d;if(+h>23&&/[689]/.test(a))h='0'+b;if(+mi>59&&/[689]/.test(c))mi='0'+d;return h+':'+mi});
+ return l}
+let RC_CROPS=[];
 /* lecture du texte Railcube (copié, ou lu sur une capture) : départs (Châtelet → …) et arrivées (… → Châtelet) */
 function parseRailcube(raw){
- const lines=raw.replace(/\r/g,'').split('\n').map(l=>l.replace(/[Øø]/g,'0').trim()).filter(Boolean);
+ const lines=raw.replace(/\r/g,'').split('\n').map(l=>fixZeros(l.replace(/[Øø]/g,'0')).trim()).filter(Boolean);
  const recs=[];let cur=null;
- for(const l of lines){if(/^\d{5}\b/.test(l)||/^DA\b/i.test(l)){cur={raw:[l],da:/^DA\b/i.test(l)};recs.push(cur)}else if(cur)cur.raw.push(l)}
+ for(const l of lines){if(/^\d{5}\b/.test(l)||/^DA\b/i.test(l)){cur={raw:[l],da:/^DA\b/i.test(l),key:/^DA/i.test(l)?'DA':l.slice(0,5)};recs.push(cur)}else if(cur)cur.raw.push(l)}
+ const usedC=new Set();recs.forEach(r=>{const i=RC_CROPS.findIndex((c,i)=>!usedC.has(i)&&c.key===r.key);if(i>=0){usedC.add(i);r.crop=RC_CROPS[i].url}});
  const now=new Date(),year=now.getFullYear(),mon=now.getMonth();
  const FORMA=/ch\S{0,2}telet|telet-?\s*forma|forma(tion)?\b|^tion$/i;
  return recs.filter(r=>!r.da).map(r=>{
@@ -706,6 +716,7 @@ function parseRailcube(raw){
   const dm=txt.match(/\b(\d{2})-(\d{2})\b/);
   const tm=[...txt.matchAll(/\b(\d{2})\s*:\s*(\d{2})\b(?:\s*\(?\s*\+\s*(\d+)\s*(min|j)?\s*\)?)?/g)];
   if(!dm||!tm.length)return null;
+  if(+dm[1]<1||+dm[1]>31||+dm[2]<1||+dm[2]>12)return{kind:'dep',num,client:'',dest:'',dep:null,locs:[],on:false,odd:true,crop:r.crop};
   let y=year;const m=+dm[2]-1;if(m<mon-6)y++;if(m>mon+6)y--;
   const unit=tm.map(t=>t[4]||(t[3]?(+t[3]>3?'min':'j'):''));const plus=tm.map((t,i)=>t[3]&&unit[i]==='j'?+t[3]:0);const mins=tm.map((t,i)=>t[3]&&unit[i]==='min'?+t[3]:0);const delay=mins.find(v=>v>0)||0;
   const at_=t=>new Date(y,m,+dm[1],+t[1],+t[2]).getTime();
@@ -734,8 +745,75 @@ function parseRailcube(raw){
   const kind=(fIdx>=0&&pIdx>=0&&pIdx<fIdx)?'arr':'dep';
   const at=kind==='dep'?depAt:(t1!=null?t1:t0)+delay*6e4;
   const off=(at-Date.now())/864e5,odd=off>21||off<-2;
-  return{kind,num,client,dest:where,dep:at,locs,on:!odd,odd}}).filter(Boolean)}
+  return{kind,num,client,dest:where,dep:at,locs,on:!odd,odd,crop:r.crop}}).filter(Boolean)}
 /* Railcube écrit les retards en rouge (minutes) et les décalages de jour en noir : on regarde la couleur de chaque « (+N) » */
+/* Lecture d'une capture Railcube par la position des mots : chaque fiche a une colonne de gauche (numéro, client, date),
+   une ligne « provenance → destination », une ligne d'heures (départ à gauche, arrivée à droite) et une ligne de locs. */
+function spatialParse(words,img,g){
+ const W=img.width,H=img.height,LEFT=0.245*W,MID=0.605*W;
+ const clean=t=>t.replace(/[|“”"‘’`]/g,'').trim();
+ const ws=words.map(w=>({t:clean(w.text),b:w.bbox,xc:(w.bbox.x0+w.bbox.x1)/2,yc:(w.bbox.y0+w.bbox.y1)/2})).filter(w=>w.t&&w.yc>0.17*H&&w.yc<0.875*H);
+ let ids=ws.filter(w=>w.b.x0<LEFT&&(/^\d{5}$/.test(fixZeros(w.t))||/^DA$/i.test(w.t)||/^poolwagen$/i.test(w.t))).sort((a,b)=>a.yc-b.yc);
+ ids=ids.filter((w,i)=>!(i&&ids[i-1].yc>w.yc-0.06*H&&(/^poolwagen$/i.test(w.t)||/^DA$/i.test(w.t))&&/^(DA|poolwagen)$/i.test(ids[i-1].t)));
+ ids.forEach(w=>{if(/^poolwagen$/i.test(w.t)){w.t='DA';w.yc-=0.012*H}});
+ const recs=[],now=new Date(),year=now.getFullYear(),mon=now.getMonth();
+ ids.forEach((id,i)=>{
+  const top=i?(id.yc+ids[i-1].yc)/2:id.yc-0.075*H,bot=i<ids.length-1?(id.yc+ids[i+1].yc)/2:id.yc+0.075*H;
+  const cw=ws.filter(w=>w.yc>=top&&w.yc<bot);
+  const cc=document.createElement('canvas'),sc=Math.min(1,480/W);cc.width=W*sc;cc.height=Math.max(1,(bot-top)*sc);cc.getContext('2d').drawImage(img,0,Math.max(0,top),W,bot-top,0,0,cc.width,cc.height);
+  const crop=cc.toDataURL('image/jpeg',.7);
+  if(/^DA$/i.test(id.t))return;
+  const num=fixZeros(id.t);
+  const left=cw.filter(w=>w.b.x1<LEFT+0.03*W&&w!==id);
+  const dateW=left.find(w=>/^\d{2}[-.]\d{2}$/.test(fixZeros(w.t)));
+  const client=left.filter(w=>w!==dateW&&w.yc>id.yc-5&&/[a-zà-ÿ]{2}/i.test(w.t)&&(!dateW||w.yc<dateW.yc)).sort((a,b)=>Math.abs(a.yc-b.yc)<12?a.xc-b.xc:a.yc-b.yc).map(w=>w.t).join(' ').replace(/^-\s*/,'');
+  const right=cw.filter(w=>w.b.x0>=LEFT-0.01*W);
+  const times=right.filter(w=>/^\d{2}:\d{2}$/.test(fixZeros(w.t.replace(/\s/g,'')))).sort((a,b)=>a.xc-b.xc);
+  // retards / jours : « (+N) » ; rouge = minutes, noir = jours
+  const isRed=w=>{try{const b=w.b,px=g.getImageData(b.x0,b.y0,Math.max(1,b.x1-b.x0),Math.max(1,b.y1-b.y0)).data;let r=0,gg=0,bl=0,n=0;for(let k=0;k<px.length;k+=4){if(px[k]+px[k+1]+px[k+2]<600){r+=px[k];gg+=px[k+1];bl+=px[k+2];n++}}return n>0&&r/n>130&&r/n>1.6*gg/n&&r/n>1.6*bl/n}catch(e){return false}};
+  const pl=right.filter(w=>/\+\s*\d+/.test(w.t)).map(w=>({w,n:+w.t.match(/\+\s*(\d+)/)[1],red:isRed(w)}));
+  const tRow=times.length?Math.min(...times.map(t=>t.b.y0)):null;
+  const route=right.filter(w=>tRow==null||w.b.y1<=tRow+4).filter(w=>!times.includes(w)&&!pl.some(p=>p.w===w)&&w.b.x0>=0.295*W&&w.b.x1<=0.94*W&&!/[()]/.test(w.t));
+  const side=a=>route.filter(w=>a?w.xc<MID:w.xc>=MID).sort((x,y)=>(Math.abs(x.yc-y.yc)<12?x.xc-y.xc:x.yc-y.yc));
+  const NOISE=/^(I|II|IE|HI|T|ff|il|ll|i|j|in|[^a-zà-ÿ0-9]+)$/i;
+  const join=list=>{let out='',prev=null;for(const w of list){const t=w.t;if(!/[a-zà-ÿ]/i.test(t)||NOISE.test(t)&&!/^N$/.test(t))continue;
+   const cont=prev&&/^[a-zà-ÿ]/.test(t)&&w.yc>prev.yc+10&&/[a-zà-ÿ]$/i.test(out);out=out?out+(cont?'':' ')+t:t;prev=w}return out};
+  const orig=join(side(true)),dest=join(side(false));
+  const FORMA=/forma|telet|^tion$/i;
+  const kind=FORMA.test(orig)&&!FORMA.test(dest)?'dep':FORMA.test(dest)&&!FORMA.test(orig)?'arr':(orig?'arr':'dep');
+  const place=(kind==='dep'?dest:orig).replace(/ch\S*telet-?\s*forma\s*tion/i,'').trim();
+  const locRow=cw.filter(w=>tRow!=null&&w.b.y0>tRow+10&&w.b.x0>=LEFT-0.01*W);
+  let locs=[];locRow.forEach(w=>{let t=fixZeros(w.t.replace(/[(),]/g,''));let m=t.match(/(\d{3})-(\d{3})/);if(m){locs.push(m[1]+m[2]);return}
+   m=t.match(/^\d{4,6}$/);if(m){if(t.length===5&&/^[3689&]/.test(t))t=t.slice(1);locs.push(t)}});
+  // date et heures
+  let dep=null,odd=false;
+  const dm=dateW&&fixZeros(dateW.t).match(/^(\d{2})[-.](\d{2})$/);
+  if(dm&&+dm[1]>=1&&+dm[1]<=31&&+dm[2]>=1&&+dm[2]<=12&&times.length){let y=year;const m=+dm[2]-1;if(m<mon-6)y++;if(m>mon+6)y--;
+   const tt=w=>{const x=fixZeros(w.t.replace(/\s/g,'')).match(/(\d{2}):(\d{2})/);return x&&+x[1]<24&&+x[2]<60?new Date(y,m,+dm[1],+x[1],+x[2]).getTime():null};
+   const near=t=>pl.filter(p=>Math.abs(p.w.yc-t.yc)<40).sort((a,b)=>Math.abs(a.w.xc-t.xc)-Math.abs(b.w.xc-t.xc))[0];
+   const tD=times[0],tA=times.length>1?times[times.length-1]:null;
+   const delay=pl.filter(p=>p.red).reduce((a,p)=>a||p.n,0);
+   if(kind==='dep'){dep=tt(tD);if(dep!=null)dep+=delay*6e4}
+   else{const t=tA||tD;dep=tt(t);const pA=tA&&near(tA);if(dep!=null){if(pA&&!pA.red)dep+=pA.n*864e5;else if(tA&&tt(tD)!=null&&dep<tt(tD))dep+=864e5;dep+=delay*6e4}}}
+  if(dep==null)odd=true;else{const off=(dep-Date.now())/864e5;if(off>21||off<-2)odd=true}
+  recs.push({kind,num,client,dest:place,dep,locs,on:!odd,odd,crop})});
+ return recs}
+window.__spatial=spatialParse;
+async function ocrFile(w,file){
+ const img=await createImageBitmap(file),K=2,c=document.createElement('canvas');c.width=img.width*K;c.height=img.height*K;
+ const g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingQuality='high';g.drawImage(img,0,0,c.width,c.height);
+ const id=g.getImageData(0,0,c.width,c.height),p=id.data;for(let k=0;k<p.length;k+=4){const v=(p[k]*.3+p[k+1]*.59+p[k+2]*.11)>150?255:0;p[k]=p[k+1]=p[k+2]=v}g.putImageData(id,0,0);
+ const r=await w.recognize(c);
+ const words=(r.data.words||[]).map(x=>({text:x.text,bbox:{x0:x.bbox.x0/K,y0:x.bbox.y0/K,x1:x.bbox.x1/K,y1:x.bbox.y1/K}}));
+ const o0=document.createElement('canvas');o0.width=img.width;o0.height=img.height;const og=o0.getContext('2d',{willReadFrequently:true});og.drawImage(img,0,0);
+ const recs=spatialParse(words,img,og);if(recs.length)return{recs,text:r.data.text};
+ const text=await markColors(file,{text:r.data.text,words});
+ const ids=words.filter(x=>/^(\d{5}|DA)$/i.test(x.text.replace(/[^0-9A-Za-z]/g,''))&&x.bbox.x0<img.width*0.3).sort((a,b)=>a.bbox.y0-b.bbox.y0);
+ ids.forEach((x,i)=>{const yc=(x.bbox.y0+x.bbox.y1)/2,ymid=j=>(ids[j].bbox.y0+ids[j].bbox.y1)/2;
+  const y0=Math.max(0,i?(yc+ymid(i-1))/2:yc-img.height*.075),y1=Math.min(img.height,i<ids.length-1?(yc+ymid(i+1))/2:yc+img.height*.075);
+  const cc=document.createElement('canvas'),sc=Math.min(1,480/img.width);cc.width=img.width*sc;cc.height=Math.max(1,(y1-y0)*sc);cc.getContext('2d').drawImage(img,0,y0,img.width,y1-y0,0,0,cc.width,cc.height);
+  const t=x.text.replace(/[^0-9A-Za-z]/g,'');RC_CROPS.push({key:/^DA$/i.test(t)?'DA':fixZeros(t).slice(0,5),url:cc.toDataURL('image/jpeg',.7)})});
+ return{recs:null,text}}
 async function markColors(file,data){let text=data.text;
  try{const img=await createImageBitmap(file),c=document.createElement('canvas');c.width=img.width;c.height=img.height;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0);
   for(const w of (data.words||[])){const m=w.text.match(/\+\s*(\d+)/);if(!m)continue;const b=w.bbox,W=b.x1-b.x0,H=b.y1-b.y0;if(W<2||H<2)continue;
@@ -748,7 +826,7 @@ window.__markColors=markColors;
 let DEPDRAFT=null;
 function renderDepDraft(){const box=$('rcOut');if(!DEPDRAFT){box.innerHTML='';return}
  if(!DEPDRAFT.length){box.innerHTML='<p class="warn">Aucun départ reconnu. Essaie une capture plus nette, ou ajoute la ligne à la main.</p>'+rcAddRow();return}
- box.innerHTML=`<p class="small">Vérifie et corrige si besoin, puis enregistre.</p><div class="scroll"><table class="stack"><thead><tr><th></th><th>Type</th><th>Train</th><th>Client</th><th>De / vers</th><th>Heure à Châtelet</th><th>Loc(s)</th></tr></thead><tbody>${DEPDRAFT.map((d,i)=>`<tr>
+ box.innerHTML=`<p class="small">Vérifie chaque ligne avec l’extrait de la capture, corrige si besoin, puis enregistre.</p><div class="scroll"><table class="stack"><thead><tr><th></th><th>Type</th><th>Train</th><th>Client</th><th>De / vers</th><th>Heure à Châtelet</th><th>Loc(s)</th></tr></thead><tbody>${DEPDRAFT.map((d,i)=>`${d.crop?`<tr class="croprow"><td colspan="7" data-l=""><img src="${d.crop}" alt="Extrait de la capture pour ${esc(d.num)}" style="width:100%;max-width:480px;border-radius:8px;border:1px solid var(--line);display:block"></td></tr>`:''}<tr>
   <td><input type="checkbox" data-rc="${i}" data-f="on" ${d.on?'checked':''} aria-label="Garder" style="width:20px;min-height:20px"></td>
   <td><select data-rc="${i}" data-f="kind" style="min-width:110px"><option value="dep"${d.kind!=='arr'?' selected':''}>Départ</option><option value="arr"${d.kind==='arr'?' selected':''}>Arrivée</option></select></td>
   <td><input data-rc="${i}" data-f="num" value="${esc(d.num)}" style="min-width:80px"></td>
@@ -765,9 +843,10 @@ $('rcRead').addEventListener('click',()=>{const t=$('rcIn').value.trim();if(!t){
 $('rcImg').addEventListener('change',async e=>{const files=[...e.target.files];if(!files.length)return;const msg=$('rcMsg');
  try{msg.textContent='Chargement du lecteur de texte… (la première fois, quelques secondes)';
   if(!window.Tesseract)await new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=()=>ko(new Error('lecteur indisponible hors ligne'));document.head.appendChild(s)});
-  const w=await Tesseract.createWorker('fra');let all='';
-  for(let i=0;i<files.length;i++){msg.textContent=`Lecture de la capture ${i+1} sur ${files.length}…`;const r=await w.recognize(files[i]);all+='\n'+await markColors(files[i],r.data)}
-  await w.terminate();$('rcIn').value=all.trim();DEPDRAFT=parseRailcube(all);msg.textContent=`${DEPDRAFT.length} départ(s) lu(s). Vérifie-les avant d’enregistrer.`;renderDepDraft()}
+  const w=await Tesseract.createWorker('eng');let all='';RC_CROPS=[];
+  let recs=[];for(let i=0;i<files.length;i++){msg.textContent=`Lecture de la capture ${i+1} sur ${files.length}…`;const o=await ocrFile(w,files[i]);if(o.recs)recs=recs.concat(o.recs);else{all+='\n'+o.text}}
+  if(all.trim())recs=recs.concat(parseRailcube(all));
+  await w.terminate();$('rcIn').value='';const seen=new Set();DEPDRAFT=recs.filter(d=>{const k=d.kind+d.num+(d.dep||'');if(seen.has(k))return false;seen.add(k);return true});msg.textContent=`${DEPDRAFT.length} départ(s) lu(s). Vérifie-les avant d’enregistrer.`;renderDepDraft()}
  catch(err){msg.textContent='Lecture impossible : '+err.message+'. Tu peux copier le texte de la capture (outil « Extraire le texte » du téléphone) et le coller ci-dessous.'}
  e.target.value=''});
 $('rcOut').addEventListener('change',e=>{const d=e.target.dataset;if(d.rc==null||!DEPDRAFT)return;const r=DEPDRAFT[+d.rc],v=e.target.value;
@@ -777,7 +856,7 @@ $('rcOut').addEventListener('click',e=>{const id=e.target.id;
  if(id==='rcCancel'){DEPDRAFT=null;renderDepDraft()}
  if(id==='rcSave'){const ok=DEPDRAFT.filter(d=>d.on&&/^\d{5}$/.test(d.num)&&d.dep);const D=ok.filter(d=>d.kind!=='arr'),A=ok.filter(d=>d.kind==='arr');
   saveDepsTo(st=>{const same=(x,d)=>x.num===d.num&&Math.abs(x.dep-d.dep)<12*36e5;
-   st.deps=[...(st.deps||[]).filter(x=>x.dep>Date.now()-864e5&&!D.some(d=>same(x,d))),...D.map(({_found,kind,...d})=>d)];
+   st.deps=[...(st.deps||[]).filter(x=>x.dep>Date.now()-864e5&&!D.some(d=>same(x,d))),...D.map(({_found,kind,crop,odd,...d})=>d)];
    A.forEach(a=>{st.moves=(st.moves||[]).filter(m=>!(m.id===a.num&&Math.abs((m.arr||0)-a.dep)<12*36e5));
     st.moves.push({id:a.num,arr:a.dep,dep:null,len:400,est:true,trac:'W',from:sideFor(a.dest,DEP_SITE),to:'C',locs:a.locs,src:'railcube',client:a.client,origin:a.dest})})});
   $('rcMsg').textContent=`${D.length} départ(s) et ${A.length} arrivée(s) enregistré(s).`+(DEPDRAFT.length>ok.length?` ${DEPDRAFT.length-ok.length} ligne(s) incomplète(s) ou décochée(s) ignorée(s).`:'');DEPDRAFT=null;$('rcIn').value='';renderDepDraft()}});
