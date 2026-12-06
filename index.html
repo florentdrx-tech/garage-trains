@@ -339,9 +339,9 @@ const LOCO_SWAP=[{stop:'48525',from:'48526'}];
 const isStopMove=m=>m.stop||(m.src==='railcube'&&STOPOVERS[m.id]&&m.dep!=null);
 function swapPlan(moves){const plan={};
  for(const r of LOCO_SWAP)for(const s of moves.filter(m=>m.id===r.stop&&isStopMove(m))){
-  (s.locs||[]).forEach(l=>{if(kind(l)==='locD')plan[s.id+'|'+l]={dep:null,note:`HLD laissée par le ${s.id} (reste en gare)`}});
+  (s.locs||[]).forEach(l=>{if(kind(l)==='locD')plan[s.id+'|'+s.arr+'|'+l]={dep:null,note:`HLD laissée par le ${s.id} (reste en gare)`}});
   const src=moves.filter(m=>m.id===r.from&&m.arr!=null&&m.arr<s.arr).sort((a,b)=>b.arr-a.arr)[0];
-  if(src)(src.locs||[]).filter(l=>kind(l)==='locE').forEach(l=>{plan[src.id+'|'+l]={dep:s.dep-6e5,note:`repart avec le ${s.id} à ${fmt(s.dep)}`}})}
+  if(src)(src.locs||[]).filter(l=>kind(l)==='locE').forEach(l=>{plan[src.id+'|'+src.arr+'|'+l]={dep:s.dep-6e5,note:`repart avec le ${s.id} à ${fmt(s.dep)}`}})}
  return plan}
 function expand(st,sk){const out=[],used=new Set(),SW=swapPlan(st.moves||[]);for(const m0 of st.moves||[]){const m={...m0};
  if(m.dep==null&&m.arr!=null){const d=planDep([m.id],m.client,m.arr,used);if(d){m.dep=d.dep;m.to=sideFor(d.dest,sk);m.planNote=`part ${d.num} → ${d.dest} ${fmt(d.dep)}`}}
@@ -349,9 +349,9 @@ function expand(st,sk){const out=[],used=new Set(),SW=swapPlan(st.moves||[]);for
  if(light){if(!L.length)out.push({...m,id:m.id+' (machine)',len:S.loc,trac:'E',note:'machine seule, numéro inconnu'})}
  else out.push(L.length?{...m,trac:'W'}:{...m});
  L.forEach((l,i)=>{const ld=m0.dep==null?(peek(DEP_SITE).deps||[]).filter(d=>d.dep>m.arr&&(d.locs||[]).map(nid).includes(nid(l))).sort((x,y)=>x.dep-y.dep)[0]:null;
-  const sw=SW[m.id+'|'+l];
+  const sw=SW[m.id+'|'+m0.arr+'|'+l];
   const o=light?applyKind({id:l,arr:m.arr+6e4*i,dep:ld?ld.dep:m.dep,len:0,trac:'E',from:'C',to:'C',lightOf:m.id},false):applyKind({id:l,arr:m.arr+6e4*(i+1),dep:sw?sw.dep:ld?ld.dep:(m.dep!=null?m.dep-6e5:null),len:0,trac:'E',from:'C',to:'C',parent:m.id,swapNote:sw?sw.note:''},false);if(!/loc/.test(kind(l)||''))o.len=S.loc;out.push(o)})}
- out.forEach(o=>{o.site=sk;o.uid=sk+'|'+o.id});return out}
+ const seen={};out.forEach(o=>{o.site=sk;let u=sk+'|'+o.id;if(seen[u]){u+='#'+(++seen[u])}else seen[u]=1;o.uid=u});return out}  // identifiant unique même si un numéro revient
 let G_HS=[];
 const hsOn=(tk,a,b)=>G_HS.filter(h=>h.track===tk&&h.from<(b??Infinity)&&h.to>a);
 /* priorité au site de l'arrivée ; Châtelet déborde sur Monceau (BACKUP) quand aucune voie n'a la place */
@@ -364,7 +364,7 @@ function simulate(){
  for(const k in ST){const st=ST[k];
   (st.tracks||[]).forEach(t=>tr[t.id]={t,seq:[],site:k});
   G_HS.push(...(st.hs||[]));
-  (st.present||[]).forEach(p=>{if(!tr[p.track])return;const a=p.dep==null?AD[k+'|'+p.id]:null;const to=a?(tr[p.track].t.type==='imp'?'C':a.to):p.to;const o={...p,dep:p.dep??(a?a.dep:null),to,from:to,auto:a?a.why:'',present:true,site:k,uid:k+'|'+p.id};tr[p.track].seq.push(o);where[o.uid]=p.track;if(o.dep!=null)ev.push({t:o.dep,k:0,id:o.uid})});
+  (st.present||[]).forEach(p=>{if(!tr[p.track])return;const a=p.dep==null?AD[k+'|'+p.id]:null;const to=a?(tr[p.track].t.type==='imp'?'C':a.to):p.to;const o={...p,dep:p.dep??(a?a.dep:null),to,from:to,auto:a?a.why:'',present:true,site:k,uid:k+'|p|'+p.id};tr[p.track].seq.push(o);where[o.uid]=p.track;if(o.dep!=null)ev.push({t:o.dep,k:0,id:o.uid})});
   MV=MV.concat(expand(st,k))}
  MV.forEach(m=>{if(m.arr!=null)ev.push({t:m.arr,k:1,m});if(m.dep!=null)ev.push({t:m.dep,k:0,id:m.uid})});
  ev.sort((a,b)=>a.t-b.t||a.k-b.k);
@@ -436,13 +436,13 @@ function renderProp(){
  const cur=siteId();
  const ms=(R.MV||[]).filter(m=>m.site===cur||R.res[m.uid]?.site===cur).sort((a,b)=>(a.arr??0)-(b.arr??0));
  let lastDay=null;
- $('propBody').innerHTML=ms.length?ms.map(m=>{const dk=m.arr!=null?new Date(m.arr).toDateString():'';const head=dk!==lastDay?`<tr class="dayrow"><td colspan="6" data-l="">${m.arr!=null?esc(dayTitle(m.arr)):'Sans date'}</td></tr>`:'';lastDay=dk;const r=R.res[m.uid]||{notes:[]},other=r.site&&r.site!==m.site,sd=SITES[r.site||cur].sides;
+ $('propBody').innerHTML=ms.length?ms.map(m=>{const dk=m.arr!=null?new Date(m.arr).toDateString():'';const head=dk!==lastDay?`<tr class="dayrow"><td colspan="6" data-l="">${m.arr!=null?esc(dayTitle(m.arr)):'Sans date'}</td></tr>`:'';lastDay=dk;const r0_=R.res[m.uid]||{notes:[]},r={...r0_,notes:[...new Set(r0_.notes)]},other=r.site&&r.site!==m.site,sd=SITES[r.site||cur].sides;
   const where=r.track?`<span class="pill ${r.notes.some(n=>/manœuvre/.test(n))?'ko':other?'':'ok'}">${other||r.site!==cur?esc(SITES[r.site].name)+' ':''}Voie ${esc(r.track)}</span>`:'<span class="pill ko">Aucune</span>';
   return head+`<tr><td>${m.parent?'↳ ':''}<b>${esc(m.id)}</b>${m.parent?'<div class="small">loc dételée</div>':''}${m.site!==cur?`<div class="small">vient de ${esc(SITES[m.site].name)}</div>`:''}</td><td class="t">${fmt(m.arr)}</td><td class="t">${fmt(m.dep)}</td><td class="num">${m.len} m</td>
   <td>${where}${r.alt?`<div class="small">sinon ${esc(r.alt)}</div>`:''}</td>
   <td>${r.notes.map(n=>`<div class="${/bloqu|manœuvre|Aucune|impasse|hors service|Pas de place/.test(n)?'warn':'small'}">${esc(n)}</div>`).join('')}${r.track?`<div class="small">${Math.round(r.free)} m restants · entre côté ${esc(sd[r.from]||'')}</div>`:''}</td></tr>`}).join('')
  :'<tr><td colspan="6" class="small">Aucun mouvement. Importe un fichier ou ajoute des trains dans l\'onglet Arrivées / départs.</td></tr>';
- const al=R.alerts.filter(a=>a.sk===cur).map(a=>a.msg);
+ const al=[...new Set(R.alerts.filter(a=>a.sk===cur).map(a=>a.msg))];
  $('alerts').innerHTML=al.slice(0,6).map(a=>`<div class="alert">${esc(a)}</div>`).join('')+(al.length>6?`<div class="alert">+ ${al.length-6} autres alertes</div>`:'')}
 function renderSit(){
  const keep=$('pTr').value;$('pTr').innerHTML=S.tracks.map(t=>`<option>${esc(t.id)}</option>`).join('');if(keep&&S.tracks.some(t=>t.id===keep))$('pTr').value=keep;
