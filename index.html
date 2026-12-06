@@ -138,7 +138,7 @@ pre,.scroll{overflow-x:auto}
   <p class="hint">Importe un fichier Excel ou CSV, ou ajoute les trains à la main. La traction et la longueur des locs sont déduites du numéro : 6 chiffres = électrique, 4 chiffres = diesel.</p>
   <div class="box">
     <h3 style="margin:0 0 6px">Planning Railcube (départs et arrivées)</h3>
-    <p class="small" style="margin:0 0 8px">Ajoute des captures d’écran de Railcube, ou colle leur texte. Les arrivées sont ajoutées aux trains à garer (la loc est dételée), et chaque départ donne son heure et son côté de sortie à ce qui est garé. Les lignes DA sont ignorées, et un retard (+90) est ajouté à l’heure.</p>
+    <p class="small" style="margin:0 0 8px">Ajoute des captures d’écran de Railcube, ou colle leur texte. Les arrivées sont ajoutées aux trains à garer (la loc est dételée), et chaque départ donne son heure et son côté de sortie à ce qui est garé. Les lignes DA sont ignorées. Sur les captures, un (+N) en rouge est un retard en minutes, ajouté à l’heure ; en noir, c’est un décalage en jours. Dans un texte collé, écris « (+90 min) » ou « (+1 j) » si besoin.</p>
     <label for="rcImg">Captures d’écran Railcube</label>
     <input id="rcImg" type="file" accept="image/*" multiple style="padding-top:8px">
     <label for="rcIn" style="margin-top:10px">ou texte copié</label>
@@ -704,12 +704,12 @@ function parseRailcube(raw){
   const num=r.raw[0].match(/^\d{5}/)[0];r.raw[0]=r.raw[0].slice(5);
   let txt=r.raw.join('\n');
   const dm=txt.match(/\b(\d{2})-(\d{2})\b/);
-  const tm=[...txt.matchAll(/\b(\d{2})\s*:\s*(\d{2})\b(?:\s*\(\s*\+\s*(\d+)\s*\))?/g)];
+  const tm=[...txt.matchAll(/\b(\d{2})\s*:\s*(\d{2})\b(?:\s*\(?\s*\+\s*(\d+)\s*(min|j)?\s*\)?)?/g)];
   if(!dm||!tm.length)return null;
   let y=year;const m=+dm[2]-1;if(m<mon-6)y++;if(m>mon+6)y--;
-  const plus=tm.map(t=>t[3]?+t[3]:0);const delay=plus.find(v=>v>3)||0;
+  const unit=tm.map(t=>t[4]||(t[3]?(+t[3]>3?'min':'j'):''));const plus=tm.map((t,i)=>t[3]&&unit[i]==='j'?+t[3]:0);const mins=tm.map((t,i)=>t[3]&&unit[i]==='min'?+t[3]:0);const delay=mins.find(v=>v>0)||0;
   const at_=t=>new Date(y,m,+dm[1],+t[1],+t[2]).getTime();
-  const di=plus.findIndex(v=>v>3);
+  const di=mins.findIndex(v=>v>0);
   const depAt=at_(tm[di>=0?di:0])+delay*6e4;              // départ de Châtelet : l'heure qui porte le retard, sinon la première
   const t0=at_(tm[0]);
   let t1=tm[1]?at_(tm[1]):null;if(t1!=null){if(plus[1]>=1&&plus[1]<=3)t1+=plus[1]*864e5;else if(t1<t0)t1+=864e5}   // arrivée à Châtelet : la seconde heure
@@ -735,6 +735,16 @@ function parseRailcube(raw){
   const at=kind==='dep'?depAt:(t1!=null?t1:t0)+delay*6e4;
   const off=(at-Date.now())/864e5,odd=off>21||off<-2;
   return{kind,num,client,dest:where,dep:at,locs,on:!odd,odd}}).filter(Boolean)}
+/* Railcube écrit les retards en rouge (minutes) et les décalages de jour en noir : on regarde la couleur de chaque « (+N) » */
+async function markColors(file,data){let text=data.text;
+ try{const img=await createImageBitmap(file),c=document.createElement('canvas');c.width=img.width;c.height=img.height;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0);
+  for(const w of (data.words||[])){const m=w.text.match(/\+\s*(\d+)/);if(!m)continue;const b=w.bbox,W=b.x1-b.x0,H=b.y1-b.y0;if(W<2||H<2)continue;
+   const px=g.getImageData(b.x0,b.y0,W,H).data;let r=0,gg=0,bl=0,n=0;
+   for(let k=0;k<px.length;k+=4){const R=px[k],G=px[k+1],B=px[k+2];if(R+G+B<600){r+=R;gg+=G;bl+=B;n++}}
+   if(!n)continue;r/=n;gg/=n;bl/=n;const red=r>130&&r>gg*1.6&&r>bl*1.6;
+   text=text.replace(new RegExp('\\(?\\s*\\+\\s*'+m[1]+'(?!\\d|\\s*(?:min|j)\\b)\\s*\\)?'),`(+${m[1]} ${red?'min':'j'})`)}}catch(e){}
+ return text}
+window.__markColors=markColors;
 let DEPDRAFT=null;
 function renderDepDraft(){const box=$('rcOut');if(!DEPDRAFT){box.innerHTML='';return}
  if(!DEPDRAFT.length){box.innerHTML='<p class="warn">Aucun départ reconnu. Essaie une capture plus nette, ou ajoute la ligne à la main.</p>'+rcAddRow();return}
@@ -756,7 +766,7 @@ $('rcImg').addEventListener('change',async e=>{const files=[...e.target.files];i
  try{msg.textContent='Chargement du lecteur de texte… (la première fois, quelques secondes)';
   if(!window.Tesseract)await new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=()=>ko(new Error('lecteur indisponible hors ligne'));document.head.appendChild(s)});
   const w=await Tesseract.createWorker('fra');let all='';
-  for(let i=0;i<files.length;i++){msg.textContent=`Lecture de la capture ${i+1} sur ${files.length}…`;const r=await w.recognize(files[i]);all+='\n'+r.data.text}
+  for(let i=0;i<files.length;i++){msg.textContent=`Lecture de la capture ${i+1} sur ${files.length}…`;const r=await w.recognize(files[i]);all+='\n'+await markColors(files[i],r.data)}
   await w.terminate();$('rcIn').value=all.trim();DEPDRAFT=parseRailcube(all);msg.textContent=`${DEPDRAFT.length} départ(s) lu(s). Vérifie-les avant d’enregistrer.`;renderDepDraft()}
  catch(err){msg.textContent='Lecture impossible : '+err.message+'. Tu peux copier le texte de la capture (outil « Extraire le texte » du téléphone) et le coller ci-dessous.'}
  e.target.value=''});
