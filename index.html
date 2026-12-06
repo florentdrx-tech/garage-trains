@@ -262,10 +262,11 @@ const DEF_T=()=>JSON.parse(JSON.stringify(SITE.tracks));
 const prefNames=p=>S.tracks.filter(t=>t.pref===p).map(t=>t.id);
 const joinEt=a=>a.length>1?a.slice(0,-1).join(', ')+' et '+a[a.length-1]:a[0]||'';
 /* règle de numérotation : 6 chiffres = loc électrique, 5 = train, 4 = loc diesel */
-function kind(id){const n=String(id||'').replace(/\D/g,'').length;return n===6?'locE':n===4?'locD':n===5?'train':null}
+/* 8xxxx = parcours de machines seules (pas de wagons) */
+function kind(id){const d=String(id||'').replace(/\D/g,''),n=d.length;return n===6?'locE':n===4?'locD':n===5?(d[0]==='8'?'light':'train'):null}
 const TR={E:'HLE',D:'HLD',W:'Wagons'};
-const KIND={locE:'HLE',locD:'HLD',train:'Train'};
-function applyKind(o,lenSet){const k=kind(o.id);if(k==='locE')o.trac='E';if(k==='locD')o.trac='D';if(!lenSet)o.len=k==='locE'||k==='locD'?S.loc:400;return o}
+const KIND={locE:'HLE',locD:'HLD',train:'Train',light:'Machines seules (pas de wagons)'};
+function applyKind(o,lenSet){const k=kind(o.id);if(k==='locE'||k==='light')o.trac='E';if(k==='locD')o.trac='D';if(!lenSet)o.len=k==='locE'||k==='locD'||k==='light'?S.loc:400;return o}
 let S;
 function cleanOdd(st){const lim=Date.now()+21*864e5;if(st.deps)st.deps=st.deps.filter(d=>d.dep<lim);if(st.moves)st.moves=st.moves.filter(m=>!(m.src==='railcube'&&m.arr>lim));(st.present||[]).forEach(p=>{if(p.dep!=null&&p.dep>lim)p.dep=null});return st}
 function load(){try{S=JSON.parse(localStorage.getItem(SITE.key))}catch(e){S=null}
@@ -308,7 +309,7 @@ function conflicts(seq){let c=0;seq.forEach((a,i)=>{const da=a.dep??Infinity;if(
 function offsets(t,seq){if(t.elec==='part'||t.type!=='imp'){let x=0;return seq.map(a=>{const o=x;x+=a.len+S.margin;return o})}
  let x=t.len;const o=[];for(let i=seq.length-1;i>=0;i--){x-=seq[i].len;o[i]=x;x-=S.margin}return o}
 function used(seq){return seq.reduce((s,a)=>s+a.len,0)+S.margin*Math.max(0,seq.length-1)}
-const isLoc=a=>{const k=kind(a.id);return k==='locE'||k==='locD'||/^HL[ED]\b/.test(a.id||'')||(a.trac!=='W'&&a.len<=30)};
+const isLoc=a=>{const k=kind(a.id);return k==='locE'||k==='locD'||k==='light'||/^HL[ED]\b/.test(a.id||'')||(a.trac!=='W'&&a.len<=30)};
 function evalTrack(t,seq,x,sk){
  const SD=SITES[sk].sides;
  const op=opens(t);const hs=hsOn(t.id,x.arr,x.dep);if(hs.length)return{ko:`hors service ${fmt(hs[0].from)} → ${fmt(hs[0].to)}`};
@@ -335,9 +336,11 @@ function planDep(ids,client,after,used){const deps=(peek(DEP_SITE).deps||[]).fil
  if(d)used.add(d);return d}
 function expand(st,sk){const out=[],used=new Set();for(const m0 of st.moves||[]){const m={...m0};
  if(m.dep==null&&m.arr!=null){const d=planDep([m.id],m.client,m.arr,used);if(d){m.dep=d.dep;m.to=sideFor(d.dest,sk);m.planNote=`part ${d.num} → ${d.dest} ${fmt(d.dep)}`}}
- const L=m.locs||[];out.push(L.length?{...m,trac:'W'}:{...m});
+ const L=m.locs||[];const light=kind(m.id)==='light';
+ if(light){if(!L.length)out.push({...m,id:m.id+' (machine)',len:S.loc,trac:'E',note:'machine seule, numéro inconnu'})}
+ else out.push(L.length?{...m,trac:'W'}:{...m});
  L.forEach((l,i)=>{const ld=m0.dep==null?(peek(DEP_SITE).deps||[]).filter(d=>d.dep>m.arr&&(d.locs||[]).map(nid).includes(nid(l))).sort((x,y)=>x.dep-y.dep)[0]:null;
-  const o=applyKind({id:l,arr:m.arr+6e4*(i+1),dep:ld?ld.dep:(m.dep!=null?m.dep-6e5:null),len:0,trac:'E',from:'C',to:'C',parent:m.id},false);if(!/loc/.test(kind(l)||''))o.len=S.loc;out.push(o)})}
+  const o=light?applyKind({id:l,arr:m.arr+6e4*i,dep:ld?ld.dep:m.dep,len:0,trac:'E',from:'C',to:'C',lightOf:m.id},false):applyKind({id:l,arr:m.arr+6e4*(i+1),dep:ld?ld.dep:(m.dep!=null?m.dep-6e5:null),len:0,trac:'E',from:'C',to:'C',parent:m.id},false);if(!/loc/.test(kind(l)||''))o.len=S.loc;out.push(o)})}
  out.forEach(o=>{o.site=sk;o.uid=sk+'|'+o.id});return out}
 let G_HS=[];
 const hsOn=(tk,a,b)=>G_HS.filter(h=>h.track===tk&&h.from<(b??Infinity)&&h.to>a);
@@ -378,7 +381,7 @@ function simulate(){
    if(!ok.length){r0.notes.push('Aucune voie possible : '+c.map(r=>`${r.k} ${r.ko}`).join(' ; '));alert(home,`${fmt(e.t)} · ${m.id} : aucune voie libre`)}
    else{const b=ok[0],x=b.x,T=tr[b.k].t,sd=SITES[b.sk].sides,ds=SITES[b.sk].dSide;
     T&&(tr[b.k].seq=b.ns);where[m.uid]=b.k;Object.assign(r0,{track:b.k,site:b.sk,free:b.free,alt:ok[1]?.k||null,from:x.from});
-    if(m.parent)r0.notes.push(`Dételée du ${m.parent}`+(follow?` : suit sa rame à ${SITES[b.sk].name}`:''));
+    if(m.lightOf)r0.notes.push(`Arrive en machine seule (${m.lightOf})`);if(m.parent)r0.notes.push(`Dételée du ${m.parent}`+(follow?` : suit sa rame à ${SITES[b.sk].name}`:''));
     if(moved){r0.notes.push(`Pas de place à ${SITES[home].name} le ${fmt(e.t)} → garé à ${SITES[b.sk].name}`);alert(home,`${fmt(e.t)} · ${m.id} envoyé à ${SITES[b.sk].name} (voie ${b.k}) : plus de place à ${SITES[home].name}`)}
     if(b.d>0)r0.notes.push(`Ordre de sortie non respecté sur la ${b.k} : manœuvre probable`);
     if(x.trac==='E'&&T.elec==='part')r0.notes.push(`Garer sous la partie électrifiée, côté ${sd.C}`);
@@ -605,7 +608,7 @@ function parseTrackText(orig,n,site,state){
   const cl=segOf(t.i).client;
   if(t.type==='cli')return add({kind:'hg',count:null,len:null,trac:'W',client:t.client});
   if(t.type==='hg'){const c=t.m[1]?+t.m[1]:null;return add({kind:'hg',count:c,len:c?c*HG_LEN:null,trac:'W',client:cl})}
-  if(t.type==='num'){const v=t.m[0];return add(v.length===6?{kind:'locE',id:v,len:S.loc,trac:'E'}:v.length===4?{kind:'locD',id:v,len:S.loc,trac:'D'}:{kind:'train',id:v,len:null,trac:'W',note:T.some(x=>x.type==='hg'&&segOf(x.i)===segOf(t.i))?'':cl})}
+  if(t.type==='num'){const v=t.m[0];return add(v.length===6?{kind:'locE',id:v,len:S.loc,trac:'E'}:v.length===4?{kind:'locD',id:v,len:S.loc,trac:'D'}:v[0]==='8'?{kind:'light',id:v,len:S.loc,trac:'E'}:{kind:'train',id:v,len:null,trac:'W',note:T.some(x=>x.type==='hg'&&segOf(x.i)===segOf(t.i))?'':cl})}
   const nx=T[k+1];if(nx&&nx.type==='num'&&/^[\s:]*$/.test(n.slice(t.j,nx.i)))return;
   const cnt=+((n.slice(Math.max(0,t.i-4),t.i).match(/(\d{1,2})\s*$/)||[])[1])||1;
   for(let c=0;c<cnt;c++)add({kind:t.type==='hle'?'locE':'locD',id:null,len:S.loc,trac:t.type==='hle'?'E':'D'})});
@@ -642,7 +645,7 @@ function parseMsg(raw){
  P.rem=P.rem.filter(r=>{if(here(r.id))return true;P.ign.push(`${r.id} : ${r.why}, n’est pas dans la situation`);return false});
  return P}
 function orderItems(items){return[...items.filter(e=>e.side==='C'),...items.filter(e=>!e.side),...items.filter(e=>e.side==='N')]}
-const KL={locE:'HLE',locD:'HLD',train:'train',hg:'wagons'};
+const KL={locE:'HLE',locD:'HLD',train:'train',hg:'wagons',light:'machines seules'};
 let PARSED=null;
 function renderParsed(){const box=$('tmOut');const P=PARSED;if(!P){box.innerHTML='';return}
  const sd=k=>SITES[k].sides;let h='';
@@ -695,7 +698,7 @@ function autoDeps(){
  const taken=new Set(),give=(it,d,why)=>{taken.add(it.uid);out[it.uid]={dep:d.dep,to:sideFor(d.dest,it.k),why:`${d.num}${d.client?' '+d.client:''} → ${d.dest||'?'} ${fmt(d.dep)}${why?' ('+why+')':''}`}};
  for(const d of deps){const ids=[d.num,al[d.num]].filter(Boolean).map(nid);let found=false;
   items.forEach(it=>{if(taken.has(it.uid))return;const base=nid(it.p.id.replace(/\s*\(\d+\)$/,''));if(ids.includes(base)){give(it,d,al[d.num]&&base===nid(al[d.num])?'= '+al[d.num]:'');found=true}});
-  if(!found&&d.client){const c=low(d.client).split(/\s+/)[0];const it=items.find(it=>!taken.has(it.uid)&&it.p.trac==='W'&&!/^\d{5}/.test(it.p.id)&&low(it.p.id).includes(c));if(it){give(it,d,'rame '+d.client);found=true}}
+  if(!found&&d.client&&kind(d.num)!=='light'){const c=low(d.client).split(/\s+/)[0];const it=items.find(it=>!taken.has(it.uid)&&it.p.trac==='W'&&!/^\d{5}/.test(it.p.id)&&low(it.p.id).includes(c));if(it){give(it,d,'rame '+d.client);found=true}}
   (d.locs||[]).forEach(l=>{const it=items.find(it=>!taken.has(it.uid)&&nid(it.p.id.replace(/\s*\(\d+\)$/,''))===nid(l));if(it)give(it,d,'loc prévue')});
   d._found=found}
  return out}
