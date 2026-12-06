@@ -63,7 +63,7 @@ pre,.scroll{overflow-x:auto}
   </div>
   <input id="slider" type="range" min="0" max="100" value="0" aria-label="Heure affichée sur le schéma">
   <div class="fig" id="fig"><svg id="svg" role="img" aria-label="Schéma des voies de garage"></svg></div>
-  <div class="legend"><span><i style="background:var(--lime)"></i>Loc / train électrique</span><span><i style="background:#f2a65a"></i>Diesel</span><span><i style="background:#b9c7c2"></i>Rame sans loc</span><span><i style="border-top:3px dashed var(--coral);height:0"></i>Voie hors service</span><span><i style="border:2px solid var(--coral)"></i>Sortie bloquée</span><span><i style="border-top:2px dashed var(--lime);height:0"></i>Caténaire</span></div>
+  <div class="legend"><span><i style="background:var(--lime)"></i>HLE / train électrique</span><span><i style="background:#f2a65a"></i>HLD</span><span><i style="background:#b9c7c2"></i>Wagons</span><span><i style="border-top:3px dashed var(--coral);height:0"></i>Voie hors service</span><span><i style="border:2px solid var(--coral)"></i>Sortie bloquée</span><span><i style="border-top:2px dashed var(--lime);height:0"></i>Caténaire</span></div>
   <div class="alerts" id="alerts"></div>
 </div>
 </section>
@@ -84,6 +84,7 @@ pre,.scroll{overflow-x:auto}
 .small{font-size:14px;color:var(--mute)}
 .box{background:var(--zone);border:1px solid var(--line);border-radius:12px;padding:14px;margin:14px 0}
 .ic{min-height:36px;padding:0 10px}
+.tm{border-top:1px solid var(--line);padding:10px 0;display:flex;flex-direction:column;gap:4px}.tm .pill{margin:2px 0}.ck{display:flex;gap:8px;align-items:center;color:var(--ink)}.ck input{width:20px;min-height:20px}
 </style>
 <nav class="tabs" role="tablist">
   <button role="tab" data-p="prop" aria-selected="true">Propositions</button>
@@ -107,12 +108,19 @@ pre,.scroll{overflow-x:auto}
   <div class="grid">
     <div><label for="startD">Situation au</label><input id="startD" type="datetime-local"></div>
   </div>
+  <div class="box">
+    <h3 style="margin:0 0 6px">Coller un message Teams</h3>
+    <p class="small" style="margin:0 0 8px">Colle la situation envoyée sur Teams (une ligne par voie). L’appli montre ce qu’elle a compris avant de mettre à jour.</p>
+    <textarea id="tmIn" rows="5" style="width:100%;font:16px/1.4 Inter,sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px" placeholder="320 24hgs aperam&#10;353 48526 côté fnr et 6503 côté fcr&#10;362 1hg bâche"></textarea>
+    <div class="row"><button class="pri" id="tmRead" type="button">Lire le message</button></div>
+    <div id="tmOut"></div><div id="tmMsg" class="small" role="status"></div>
+  </div>
   <div class="box" id="pBox" style="scroll-margin-top:70px">
     <div class="grid">
       <div><label for="pTr">Voie</label><select id="pTr"></select></div>
       <div style="grid-column:1/-1"><label for="pId">Train(s) / loc(s) — sépare par des virgules</label><input id="pId" placeholder="ex. 193211, 193212, 7765"><div id="pKind" class="small" style="min-height:1.4em"></div></div>
       <div><label for="pLen">Longueur (m)</label><input id="pLen" inputmode="decimal" placeholder="20"></div>
-      <div><label for="pTrac">Traction</label><select id="pTrac"><option value="E">Électrique</option><option value="D">Diesel</option><option value="W">Rame sans loc</option></select></div>
+      <div><label for="pTrac">Traction</label><select id="pTrac"><option value="E">HLE (électrique)</option><option value="D">HLD (diesel)</option><option value="W">Wagons / rame sans loc</option></select></div>
       <div><label for="pDep">Départ prévu (date et heure)</label><input id="pDep" type="datetime-local"></div>
       <div><label for="pTo">Sort vers</label><select id="pTo" class="sideSel"><option value="C"></option><option value="N"></option></select></div>
       <div><label for="pSide">Placé côté</label><select id="pSide" class="sideSel"><option value="C"></option><option value="N"></option></select></div>
@@ -146,7 +154,7 @@ pre,.scroll{overflow-x:auto}
       <div><label for="mDep">Départ (date et heure)</label><input id="mDep" type="datetime-local"></div>
       <div><label for="mLen">Longueur rame sans loc (m)</label><input id="mLen" inputmode="decimal" placeholder="450"></div>
       <div><label for="mLoc">Machine(s) à dételer</label><input id="mLoc" placeholder="ex. 193123"><div class="small" id="locHint">La loc est garée à part</div></div>
-      <div><label for="mTrac">Traction</label><select id="mTrac"><option value="E">Électrique</option><option value="D">Diesel</option></select></div>
+      <div><label for="mTrac">Traction</label><select id="mTrac"><option value="E">HLE (électrique)</option><option value="D">HLD (diesel)</option></select></div>
       <div><label for="mFrom">Arrive de</label><select id="mFrom" class="sideSel"><option value="C"></option><option value="N"></option></select></div>
       <div><label for="mTo">Repart vers</label><select id="mTo" class="sideSel"><option value="C"></option><option value="N"></option></select></div>
       <div><button class="pri" id="mAdd" type="button" style="width:100%">Ajouter</button></div>
@@ -234,8 +242,8 @@ const prefNames=p=>S.tracks.filter(t=>t.pref===p).map(t=>t.id);
 const joinEt=a=>a.length>1?a.slice(0,-1).join(', ')+' et '+a[a.length-1]:a[0]||'';
 /* règle de numérotation : 6 chiffres = loc électrique, 5 = train, 4 = loc diesel */
 function kind(id){const n=String(id||'').replace(/\D/g,'').length;return n===6?'locE':n===4?'locD':n===5?'train':null}
-const TR={E:'Électrique',D:'Diesel',W:'Rame sans loc'};
-const KIND={locE:'Loc électrique',locD:'Loc diesel',train:'Train'};
+const TR={E:'HLE',D:'HLD',W:'Wagons'};
+const KIND={locE:'HLE',locD:'HLD',train:'Train'};
 function applyKind(o,lenSet){const k=kind(o.id);if(k==='locE')o.trac='E';if(k==='locD')o.trac='D';if(!lenSet)o.len=k==='locE'||k==='locD'?S.loc:400;return o}
 let S;
 function load(){try{S=JSON.parse(localStorage.getItem(SITE.key))}catch(e){S=null}
@@ -333,9 +341,9 @@ function simulate(){
     if(b.d>0)r0.notes.push(`Ordre de sortie non respecté sur la ${b.k} : manœuvre probable`);
     if(x.trac==='E'&&T.elec==='part')r0.notes.push(`Garer sous la partie électrifiée, côté ${sd.C}`);
     const pf=T.pref,pn=p=>Object.values(tr).filter(v=>v.site===b.sk&&v.t.pref===p).map(v=>v.t.id);
-    if(b.kd==='locD')r0.notes.push(b.atC?`Loc diesel : garer côté ${sd[ds]}`:`Loc diesel côté ${sd[ds==='C'?'N':'C']} (côté ${sd[ds]} pas accessible)`);
-    if(b.kd==='locE'&&pf!=='E'&&pn('E').length)r0.notes.push(`${joinEt(pn('E'))} pas possible pour cette loc électrique`);
-    if(b.kd==='locD'&&pf!=='D'&&pn('D').length)r0.notes.push(`${joinEt(pn('D'))} pas possible pour cette loc diesel`);}
+    if(b.kd==='locD')r0.notes.push(b.atC?`HLD : garer côté ${sd[ds]}`:`HLD côté ${sd[ds==='C'?'N':'C']} (côté ${sd[ds]} pas accessible)`);
+    if(b.kd==='locE'&&pf!=='E'&&pn('E').length)r0.notes.push(`${joinEt(pn('E'))} pas possible pour cette HLE`);
+    if(b.kd==='locD'&&pf!=='D'&&pn('D').length)r0.notes.push(`${joinEt(pn('D'))} pas possible pour cette HLD`);}
    }
   snap(e.t);R.end=Math.max(R.end,e.t)}
 }
@@ -383,7 +391,7 @@ function renderProp(){
 function renderSit(){
  const keep=$('pTr').value;$('pTr').innerHTML=S.tracks.map(t=>`<option>${esc(t.id)}</option>`).join('');if(keep&&S.tracks.some(t=>t.id===keep))$('pTr').value=keep;
  $('sitList').innerHTML=S.tracks.map(t=>{const ps=S.present.filter(p=>p.track===t.id);
-  return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:18px 0 6px"><h3 style="margin:0">Voie ${esc(t.id)} <span class="small">· ${ps.length} engin${ps.length>1?'s':''} · ${Math.max(0,Math.round(t.len-used(ps)))} m libres</span></h3><button class="ic" type="button" data-addon="${esc(t.id)}">+ Ajouter sur la ${esc(t.id)}</button></div>`+(ps.length?`<table class="stack"><thead><tr><th>Ordre</th><th>Train</th><th class="num">Long.</th><th>Traction</th><th>Départ</th><th>Sort vers</th><th></th></tr></thead><tbody>${ps.map((p,i)=>`<tr><td>${i+1}${i===0?` <span class="small">(côté ${esc(SIDE.C)})</span>`:''}</td><td><b>${esc(p.id)}</b></td><td class="num">${p.len} m</td><td>${TR[p.trac]||''}</td><td><input type="datetime-local" data-dep="${esc(p.id)}" value="${p.dep!=null?dtl(p.dep):''}" aria-label="Départ de ${esc(p.id)}" style="min-width:200px"></td><td>${SIDE[p.to]}</td><td style="white-space:nowrap"><button class="ic" data-up="${esc(p.id)}" aria-label="Vers Charleroi">◂</button> <button class="ic" data-dn="${esc(p.id)}" aria-label="Vers Namur">▸</button> <button class="ic" data-rp="${esc(p.id)}">Retirer</button></td></tr>`).join('')}</tbody></table>`:'<p class="small">Voie libre.</p>')}).join('')}
+  return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:18px 0 6px"><h3 style="margin:0">Voie ${esc(t.id)} <span class="small">· ${ps.length} engin${ps.length>1?'s':''} · ${Math.max(0,Math.round(t.len-used(ps)))} m libres</span></h3><button class="ic" type="button" data-addon="${esc(t.id)}">+ Ajouter sur la ${esc(t.id)}</button></div>`+(ps.length?`<table class="stack"><thead><tr><th>Ordre</th><th>Train</th><th class="num">Long.</th><th>Traction</th><th>Départ</th><th>Sort vers</th><th></th></tr></thead><tbody>${ps.map((p,i)=>`<tr><td>${i+1}${i===0?` <span class="small">(côté ${esc(SIDE.C)})</span>`:''}</td><td><b>${esc(p.id)}</b>${p.note?`<div class="small">${esc(p.note)}</div>`:''}</td><td class="num">${p.len} m</td><td>${TR[p.trac]||''}</td><td><input type="datetime-local" data-dep="${esc(p.id)}" value="${p.dep!=null?dtl(p.dep):''}" aria-label="Départ de ${esc(p.id)}" style="min-width:200px"></td><td>${SIDE[p.to]}</td><td style="white-space:nowrap"><button class="ic" data-up="${esc(p.id)}" aria-label="Vers Charleroi">◂</button> <button class="ic" data-dn="${esc(p.id)}" aria-label="Vers Namur">▸</button> <button class="ic" data-rp="${esc(p.id)}">Retirer</button></td></tr>`).join('')}</tbody></table>`:'<p class="small">Voie libre.</p>')}).join('')}
 function renderMov(){
  const ms=[...S.moves].sort((a,b)=>(a.arr??0)-(b.arr??0));
  $('movBody').innerHTML=ms.length?ms.map(m=>`<tr><td><b>${esc(m.id)}</b></td><td class="t">${fmt(m.arr)}</td><td class="t">${fmt(m.dep)}</td><td class="num">${m.len} m</td><td>${m.locs?.length?'Rame sans loc':TR[m.trac]}</td><td>${SIDE[m.from]} → ${SIDE[m.to]}</td><td><input data-locs="${esc(m.id)}" value="${esc((m.locs||[]).join(', '))}" placeholder="aucune" aria-label="Machines de ${esc(m.id)}" style="min-width:120px"></td><td><button class="ic" data-rm="${esc(m.id)}">Retirer</button></td></tr>`).join(''):'<tr><td colspan="8" class="small">Aucun train.</td></tr>'}
@@ -403,7 +411,7 @@ function siteTexts(){
  document.querySelectorAll('.sideSel').forEach(el=>{el.options[0].text=SIDE.C;el.options[1].text=SIDE.N});
  document.querySelectorAll('.sC').forEach(el=>el.textContent=SIDE.C);document.querySelectorAll('.sN').forEach(el=>el.textContent=SIDE.N);
  const E=prefNames('E'),D=prefNames('D');
- $('ruleTxt').textContent=`Numéros à 6 chiffres = loc électrique${E.length?' ('+joinEt(E)+')':''}, 5 chiffres = train, 4 chiffres = loc diesel (${D.length?joinEt(D)+' ':''}côté ${SIDE[SITE.dSide]}).`;
+ $('ruleTxt').textContent=`Numéros à 6 chiffres = HLE${E.length?' ('+joinEt(E)+')':''}, 5 chiffres = train, 4 chiffres = HLD (${D.length?joinEt(D)+' ':''}côté ${SIDE[SITE.dSide]}).`;
  $('locHint').textContent='La loc est garée à part'+(E.length?` (6 chiffres → ${joinEt(E)})`:'');
  $('thElen').textContent=`Électrifiée sur (m, côté ${SIDE.C})`;
  $('site').innerHTML=Object.entries(SITES).map(([k,v])=>`<option value="${k}"${v===SITE?' selected':''}>${esc(v.name)}</option>`).join('');
@@ -504,6 +512,129 @@ $('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)re
 ['pDep','mArr','mDep','hsFrom','hsTo'].forEach(k=>$(k).addEventListener('focus',e=>{if(!e.target.value){const src=k==='mDep'&&$('mArr').value?new Date($('mArr').value).getTime():k==='hsTo'&&$('hsFrom').value?new Date($('hsFrom').value).getTime()+8*36e5:S.start;e.target.value=dtl(src)}}));
 function hint(inp,tracSel,lenInp,out){inp.addEventListener('input',()=>{const k=kind(inp.value.split(/[,;+]/)[0]);out.textContent=k?KIND[k]+(k==='locE'?(prefNames('E').length?` → ${joinEt(prefNames('E'))} de préférence`:''):k==='locD'?` → ${prefNames('D').length?joinEt(prefNames('D'))+' ':''}côté ${SIDE[SITE.dSide]} de préférence`:''):'';if(k==='locE')tracSel.value='E';if(k==='locD')tracSel.value='D';lenInp.placeholder=k==='train'?'400':k?String(S.loc):lenInp.placeholder})}
 hint($('pId'),$('pTrac'),$('pLen'),$('pKind'));hint($('mId'),$('mTrac'),$('mLen'),$('mKind'));
+/* ---------- lecture des messages Teams ---------- */
+/* Vocabulaire : FCL = Châtelet, LNC = Monceau, FCR = côté Charleroi, FNR = côté Namur ; à Monceau côté Roux / côté Charleroi.
+   hg/hgs/wagons = wagons (20 m chacun), HLE/vectron = loc électrique, HLD/diesel = loc diesel, DA = dienst auto (parking, ignoré).
+   Une ligne qui commence par une voie connue décrit toute la voie : elle remplace ce qui y était. Les voies non citées ne changent pas. */
+const ACC={'à':'a','â':'a','ä':'a','ç':'c','é':'e','è':'e','ê':'e','ë':'e','î':'i','ï':'i','ô':'o','ö':'o','ù':'u','û':'u','ü':'u','’':"'"};
+const low=s=>[...s.toLowerCase()].map(c=>ACC[c]||c).join('');
+const HG_LEN=20;
+const SIDE_RX={chatelet:{C:/(?:cote\s+)?(?:fcr|charleroi)\b|\bdevant\b/g,N:/(?:cote\s+)?(?:fnr|namur)\b|\b(?:dans\s+le\s+)?fond\b/g},
+ monceau:{C:/(?:cote\s+)?(?:roux|luttre)\b|\bdevant\b/g,N:/(?:cote\s+)?(?:charleroi|fcr)\b|\b(?:dans\s+le\s+)?fond\b/g}};
+const STOP=new Set(['le','la','les','de','du','des','d','a','au','aux','et','sur','voie','cote','charge','chargee','charges','chargees','vide','vides','plein','pleins','dans','fond','devant','libre','travaux','situation','update','avec','en','un','une','reste','place','places','encore','aussi']);
+function trackSites(){const m={};for(const k in SITES){(peek(k).tracks||[]).forEach(t=>m[t.id]={site:k,t})}return m}
+function defaultHS(){const d=new Date();let a=new Date(d.getFullYear(),d.getMonth(),d.getDate(),23,0).getTime();if(d.getHours()<4)a-=864e5;return{from:a,to:a+5*36e5}}
+function hsTimes(n){const m=n.match(/(\d{1,2})\s*h\s*(\d{2})?\s*(?:a|-|jusqu'?\s*a)\s*(\d{1,2})\s*h\s*(\d{2})?/);if(!m)return defaultHS();
+ const d=new Date(),a=new Date(d.getFullYear(),d.getMonth(),d.getDate(),+m[1],+(m[2]||0)).getTime();let b=new Date(d.getFullYear(),d.getMonth(),d.getDate(),+m[3],+(m[4]||0)).getTime();if(b<=a)b+=864e5;return{from:a,to:b}}
+function scan(rx,n,type,list){rx.lastIndex=0;let m;while((m=rx.exec(n))){list.push({type,i:m.index,j:m.index+m[0].length,m});if(!m[0].length)rx.lastIndex++}}
+const stripPar=(n,notes,orig)=>n.replace(/\(([^)]*)(?:\)|$)/g,(all,inner,pos)=>{if(notes)notes.push({i:pos,txt:orig.substr(pos+1,inner.length)});return ' '.repeat(all.length)});
+/* lit le texte d'une voie (sans le numéro de voie) et renvoie les engins dans l'ordre du texte */
+function parseTrackText(orig,n,site,state){
+ const ents=[],notes=[];
+ n=stripPar(n,notes,orig);
+ const tk=[];
+ scan(/(\d+)?\s*(?:hgs?|wagons?|wgs?)\b/g,n,'hg',tk);
+ scan(/\b\d{4,6}\b/g,n,'num',tk);
+ scan(/\b(?:vectron|hle|(?:loc|machine)\s+electrique)\b/g,n,'hle',tk);
+ scan(/\b(?:hld|(?:loc|machine)\s+diesel|diesel)\b/g,n,'hld',tk);
+ scan(/\b\d*\s*da\b/g,n,'da',tk);
+ scan(SIDE_RX[site].C,n,'sC',tk);scan(SIDE_RX[site].N,n,'sN',tk);
+ scan(/\s+et\s+|\s*\+\s*|,|;|=>/g,n,'sep',tk);
+ const pick=list=>{list.sort((a,b)=>a.i-b.i||(b.j-b.i)-(a.j-a.i));const o=[];let end=-1;for(const t of list){if(t.i>=end){o.push(t);end=t.j}}return o};
+ let T=pick(tk);
+ // mots restants par segment (entre « et », « + », virgules) : nom du client
+ const rest=[...n].map((c,i)=>T.some(t=>i>=t.i&&i<t.j)?' ':c).join('');
+ const seps=T.filter(t=>t.type==='sep'),starts=[0,...seps.map(t=>t.j)],ends=[...seps.map(t=>t.i),n.length];
+ const segClient=[];
+ starts.forEach((a,k)=>{const b=ends[k],wr=/[a-z][a-z'\-]*/g;let w,first=null;const words=[];wr.lastIndex=a;
+  while((w=wr.exec(rest))&&w.index<b){const base=w[0].replace(/'$/,'');if(!STOP.has(base)&&base.length>1){words.push(orig.substr(w.index,w[0].length));if(first==null)first=w.index}}
+  const client=words.join(' ').replace(/^./,c=>c.toUpperCase());segClient.push({a,b,client});
+  const hasEnt=T.some(t=>t.i>=a&&t.i<b&&['hg','num','hle','hld'].includes(t.type));
+  if(client&&!hasEnt&&!/\blibre\b/.test(n))T.push({type:'cli',i:first,j:first+1,client})});
+ T=T.sort((x,y)=>x.i-y.i);
+ const segOf=i=>segClient.find(s=>i>=s.a&&i<s.b)||{client:''};
+ let prevEnt=null;
+ T.forEach((t,k)=>{
+  if(t.type==='sep'){prevEnt=null;return}
+  if(t.type==='sC'||t.type==='sN'){const sd=t.type[1];if(prevEnt&&!prevEnt.side)prevEnt.side=sd;else state.pending=sd;return}
+  if(t.type==='da'){state.ign.push('DA (dienst auto) : au parking, pas sur une voie');return}
+  const add=e=>{e.i=t.i;e.side=null;if(state.pending){e.side=state.pending;state.pending=null}ents.push(e);prevEnt=e};
+  const cl=segOf(t.i).client;
+  if(t.type==='cli')return add({kind:'hg',count:null,len:null,trac:'W',client:t.client});
+  if(t.type==='hg'){const c=t.m[1]?+t.m[1]:null;return add({kind:'hg',count:c,len:c?c*HG_LEN:null,trac:'W',client:cl})}
+  if(t.type==='num'){const v=t.m[0];return add(v.length===6?{kind:'locE',id:v,len:S.loc,trac:'E'}:v.length===4?{kind:'locD',id:v,len:S.loc,trac:'D'}:{kind:'train',id:v,len:null,trac:'W',note:T.some(x=>x.type==='hg'&&segOf(x.i)===segOf(t.i))?'':cl})}
+  const nx=T[k+1];if(nx&&nx.type==='num'&&/^[\s:]*$/.test(n.slice(t.j,nx.i)))return;
+  const cnt=+((n.slice(Math.max(0,t.i-4),t.i).match(/(\d{1,2})\s*$/)||[])[1])||1;
+  for(let c=0;c<cnt;c++)add({kind:t.type==='hle'?'locE':'locD',id:null,len:S.loc,trac:t.type==='hle'?'E':'D'})});
+ notes.forEach(nt=>{const tgt=[...ents].reverse().find(e=>e.i<=nt.i)||ents[0];if(!tgt)return;const wg=nt.txt.match(/(\d+)\s*wagons?/i);if(wg&&!tgt.len)tgt.len=+wg[1]*HG_LEN;const tx=nt.txt.trim();if(tx)tgt.note=(tgt.note?tgt.note+' · ':'')+tx});
+ ents.forEach(e=>{if(e.kind==='hg'){e.id=(e.client||'Wagons')+(e.count?` ${e.count} hg`:' hg');if(!e.len){e.len=400;e.est=true}}
+  if(e.kind==='train'&&!e.len){e.len=400;e.est=true}
+  if((e.kind==='locE'||e.kind==='locD')&&!e.id)e.id=e.kind==='locE'?'HLE ?':'HLD ?'});
+ return ents}
+function parseMsg(raw){
+ const TS=trackSites(),P={tracks:{},rem:[],ign:[],site:null,update:/\bupdate\b|\bmise a jour\b/.test(low(raw))};
+ const lines=raw.replace(/\r/g,'').split('\n').flatMap(l=>l.split(/(?<=\.)\s+(?=\S)/)).map(l=>l.trim()).filter(Boolean);
+ let ctx=null,ext=false;const state={pending:null,ign:P.ign};
+ const ids=n=>(n.match(/\b\d{4,6}\b/g)||[]);
+ for(const line of lines){const n=low(line);
+  if(/\b(lnc|monceau)\b/.test(n))P.site='monceau';else if(/\bfcl\b|^situation\s+chatelet/.test(n))P.site=P.site||'chatelet';
+  const m=n.match(/^(?:voie\s*)?(\d{3})(?!\d)\s*[:\-–]?\s*/);
+  if(m&&TS[m[1]]){ctx=m[1];ext=false;state.pending=null;const tid=ctx,site=TS[tid].site;
+   const T=P.tracks[tid]||(P.tracks[tid]={site,items:[],raw:[],empty:false,hs:null,on:true,keep:P.update});T.raw.push(line);
+   const body=n.slice(m[0].length),ob=line.slice(m[0].length);
+   const bodyNP=stripPar(body);if(/\blibre\b/.test(bodyNP))T.empty=true;if(/travaux/.test(bodyNP))T.hs=hsTimes(bodyNP);
+   T.items.push(...parseTrackText(ob,body,site,state));continue}
+  const out=/\b(ronet|sittard|dryport|kinkempois|zeebrugge|anvers|antwerpen|liege|gent|gand)\b|\bse trouve\b|\bvoie\s+\d+/.test(n);
+  const gone=/plac\w*\s+(?:au|en)\s+chargement|\bparti\b|\bsorti\b|\bquitt|n'?est plus|\benleve/.test(n);
+  if(out||gone){ctx=null;ext=true;const I=ids(n);I.forEach(id=>{if(!P.rem.some(r=>r.id===id))P.rem.push({id,on:true,why:gone?'placé ailleurs / parti':'hors des voies de garage'})});if(!I.length)P.ign.push(line);continue}
+  if(/^(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|hier|aujourd'hui)\b|^\d{1,2}:\d{2}$/.test(n)){ctx=null;ext=false;continue}
+  const looks=/\d|\b(hgs?|wagons?|vectron|hle|hld|diesel|machine|loc|da|cote|fond|devant)\b/.test(n);
+  if(ctx&&!ext&&looks){const T=P.tracks[ctx];T.raw.push(line);T.items.push(...parseTrackText(line,n,T.site,state));continue}
+  if(ext&&ids(n).length){ids(n).forEach(id=>{if(!P.rem.some(r=>r.id===id))P.rem.push({id,on:true,why:'hors des voies de garage'})});continue}
+  if(/^(situation|bonsoir|bonjour|update|hello|salut|merci)\b/.test(n)||!looks){ctx=null;if(!/^(situation|bonsoir|bonjour|update|hello|salut|merci)\b/.test(n)&&n.length>2)P.ign.push(line);continue}
+  P.ign.push(line)}
+ // les engins cités sur une voie ne sont pas « retirés »
+ const onTracks=new Set(Object.values(P.tracks).flatMap(T=>T.items.map(e=>e.id)));P.rem=P.rem.filter(r=>!onTracks.has(r.id));
+ const here=id=>Object.keys(SITES).some(k=>(peek(k).present||[]).some(p=>p.id===id||p.id.startsWith(id+' (')));
+ P.rem=P.rem.filter(r=>{if(here(r.id))return true;P.ign.push(`${r.id} : ${r.why}, n’est pas dans la situation`);return false});
+ return P}
+function orderItems(items){return[...items.filter(e=>e.side==='C'),...items.filter(e=>!e.side),...items.filter(e=>e.side==='N')]}
+const KL={locE:'HLE',locD:'HLD',train:'train',hg:'wagons'};
+let PARSED=null;
+function renderParsed(){const box=$('tmOut');const P=PARSED;if(!P){box.innerHTML='';return}
+ const sd=k=>SITES[k].sides;let h='';
+ const tks=Object.entries(P.tracks);
+ if(!tks.length&&!P.rem.length){box.innerHTML=P.ign.length?`<p>Rien à changer sur les voies de garage :</p>${P.ign.map(l=>`<div class="small">• ${esc(l)}</div>`).join('')}`:'<p class="warn">Je n’ai reconnu aucune voie ni aucun engin dans ce message.</p>';return}
+ if(P.update)h+='<p class="small">Message « update » : ce qui était déjà sur les voies citées est gardé par défaut.</p>';
+ tks.forEach(([tid,T])=>{const cur=peek(T.site).present.filter(p=>p.track===tid).map(p=>p.id);const it=orderItems(T.items);
+  h+=`<div class="tm"><label class="ck"><input type="checkbox" data-tm-on="${esc(tid)}" ${T.on?'checked':''}> <b>Voie ${esc(tid)}</b> <span class="small">${esc(SITES[T.site].name)}</span></label>
+  <div class="small">Avant : ${cur.length?cur.map(esc).join(', '):'vide'}</div>
+  <div class="small">Après, de ${esc(sd(T.site).C)} vers ${esc(sd(T.site).N)} :</div>${it.length?it.map(e=>`<div><span class="pill">${esc(e.id)}</span> <span class="small">${KL[e.kind]}${e.side?', côté '+esc(sd(T.site)[e.side]):''}${e.est?', longueur estimée':''}${e.note?' · '+esc(e.note):''}</span></div>`).join(''):`<div>${T.empty?'voie libre':'<span class="warn">rien reconnu</span>'}</div>`}
+  ${T.hs?`<div class="warn">Hors service ${fmt(T.hs.from)} → ${fmt(T.hs.to)} (travaux)</div>`:''}
+  ${cur.length?`<label class="ck small"><input type="checkbox" data-tm-keep="${esc(tid)}" ${T.keep?'checked':''}> garder aussi ce qui y était déjà</label>`:''}</div>`});
+ P.rem.forEach((r,i)=>{h+=`<div class="tm"><label class="ck"><input type="checkbox" data-tm-rem="${i}" ${r.on?'checked':''}> Retirer <b>${esc(r.id)}</b> des voies <span class="small">(${esc(r.why)})</span></label></div>`});
+ if(P.ign.length)h+=`<details class="small"><summary>${P.ign.length} ligne(s) ignorée(s)</summary>${P.ign.map(l=>`<div>${esc(l)}</div>`).join('')}</details>`;
+ h+=`<div class="row"><button class="pri" id="tmApply" type="button">Appliquer</button><button id="tmCancel" type="button">Annuler</button></div>`;
+ box.innerHTML=h}
+function applyParsed(){const P=PARSED;if(!P)return;const ST={},get=k=>ST[k]||(ST[k]=SITES[k]===SITE?S:peek(k));
+ const tids=Object.keys(P.tracks).filter(t=>P.tracks[t].on);let nTr=0,nRem=0;
+ P.rem.filter(r=>r.on).forEach(r=>{for(const k in SITES){const st=get(k),b=st.present.length;st.present=st.present.filter(p=>p.id!==r.id&&!p.id.startsWith(r.id+' ('));nRem+=b-st.present.length}});
+ const newIds=new Set(tids.flatMap(t=>P.tracks[t].items.map(e=>e.id)).filter(id=>!/\?/.test(id)));
+ for(const k in SITES){const st=get(k);st.present=st.present.filter(p=>!(newIds.has(p.id)&&!tids.includes(p.track)))}
+ tids.forEach(tid=>{const T=P.tracks[tid],st=get(T.site),tr=(st.tracks||[]).find(t=>t.id===tid);
+  const keep=T.keep?st.present.filter(p=>p.track===tid&&!newIds.has(p.id)):[];
+  const taken=new Set(st.present.filter(p=>p.track!==tid).map(p=>p.id));
+  const mk=e=>{let id=e.id,c=2;while(taken.has(id))id=`${e.id} (${c++})`;taken.add(id);return{id,track:tid,len:e.len,trac:e.trac,dep:null,to:tr&&tr.type==='imp'?'C':(e.side||'C'),note:e.note||''}};
+  const it=orderItems(T.items),C=it.filter(e=>e.side==='C').map(mk),M=it.filter(e=>!e.side).map(mk),N=it.filter(e=>e.side==='N').map(mk);
+  st.present=[...st.present.filter(p=>p.track!==tid),...C,...keep,...M,...N];
+  if(T.hs){st.hs=st.hs||[];st.hs.push({id:String(Date.now())+tid,track:tid,from:T.hs.from,to:T.hs.to,why:'Travaux'})}
+  st.moves=(st.moves||[]).filter(m=>!newIds.has(m.id));nTr++});
+ for(const k in ST){if(SITES[k]!==SITE){try{localStorage.setItem(SITES[k].key,JSON.stringify(ST[k]))}catch(e){}window.FaisceauApp?.onLocalChange?.(k)}}
+ PARSED=null;$('tmIn').value='';renderParsed();$('tmMsg').textContent=`Situation mise à jour : ${nTr} voie(s)${nRem?`, ${nRem} engin(s) retiré(s)`:''}.`;all()}
+$('tmRead').addEventListener('click',()=>{const t=$('tmIn').value.trim();$('tmMsg').textContent='';if(!t){$('tmIn').focus();return}PARSED=parseMsg(t);renderParsed()});
+$('tmOut').addEventListener('change',e=>{const d=e.target.dataset;if(!PARSED)return;if(d.tmOn)PARSED.tracks[d.tmOn].on=e.target.checked;if(d.tmKeep)PARSED.tracks[d.tmKeep].keep=e.target.checked;if(d.tmRem!=null)PARSED.rem[+d.tmRem].on=e.target.checked});
+$('tmOut').addEventListener('click',e=>{if(e.target.id==='tmApply')applyParsed();if(e.target.id==='tmCancel'){PARSED=null;renderParsed()}});
+
 /* ---------- pont avec la synchronisation (sync.js) ---------- */
 window.FaisceauApp=Object.assign(window.FaisceauApp||{},{
  sites:()=>Object.keys(SITES),
