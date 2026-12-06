@@ -84,6 +84,8 @@ pre,.scroll{overflow-x:auto}
 .small{font-size:14px;color:var(--mute)}
 .box{background:var(--zone);border:1px solid var(--line);border-radius:12px;padding:14px;margin:14px 0}
 .ic{min-height:36px;padding:0 10px}
+.dayrow td{background:var(--zone);font-weight:700;font-family:"Inter Tight",Inter,sans-serif;font-size:17px;padding:10px 8px;border-bottom:2px solid var(--acc)}
+@media(max-width:600px){.stack tr.dayrow td{padding-inline-start:8px}.stack tr.dayrow td::before{display:none}}
 .tm{border-top:1px solid var(--line);padding:10px 0;display:flex;flex-direction:column;gap:4px}.tm .pill{margin:2px 0}.ck{display:flex;gap:8px;align-items:center;color:var(--ink)}.ck input{width:20px;min-height:20px}
 </style>
 <nav class="tabs" role="tablist">
@@ -274,7 +276,12 @@ const opens=t=>t.type==='imp'?{C:true,N:false}:{C:true,N:true};
 /* ---------- temps ---------- */
 const startDay=()=>{const d=new Date(S.start);d.setHours(0,0,0,0);return d.getTime()};
 function hm(ms){const d=new Date(ms);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
-function fmt(ms){if(ms==null||!isFinite(ms))return '—';const dd=Math.round((new Date(ms).setHours(0,0,0,0)-startDay())/864e5);return hm(ms)+(dd?` (${dd>0?'+':''}${dd} j)`:'')}
+const JOURS=['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'],JOURS_L=['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'],MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+const dayDiff=ms=>{const a=new Date(ms);a.setHours(0,0,0,0);const b=new Date();b.setHours(0,0,0,0);return Math.round((a-b)/864e5)};
+/* date devant l'heure : « auj. 13:16 », « dem. 06:00 », sinon « jeu. 11/12 14:30 » */
+function fmt(ms){if(ms==null||!isFinite(ms))return '—';const d=new Date(ms),k=dayDiff(ms);
+ const day=k===0?'auj.':k===1?'dem.':k===-1?'hier':`${JOURS[d.getDay()]} ${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}`;return day+' '+hm(ms)}
+function dayTitle(ms){const d=new Date(ms),k=dayDiff(ms);return (k===0?'Aujourd’hui, ':k===1?'Demain, ':'')+`${JOURS_L[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}`}
 function timeOnly(h,m,after){let t=startDay()+(h*60+m)*6e4;const ref=after??S.start-3*36e5;while(t<ref)t+=864e5;return t}
 function parseT(v,after){
  if(v==null||v==='')return null;
@@ -359,11 +366,11 @@ function simulate(){
    const bk=follow?null:BACKUP[home];
    if(!ok.length&&bk){const n0=c.length;tryOn(bk,{...m,from:'N',to:'N'});ok=c.slice(n0).filter(r=>!r.ko).sort((a,b)=>a.sc-b.sc);moved=ok.length>0}
    const r0=res[m.uid];
-   if(!ok.length){r0.notes.push('Aucune voie possible : '+c.map(r=>`${r.k} ${r.ko}`).join(' ; '));alert(home,`${m.id} : aucune voie libre à ${fmt(e.t)}`)}
+   if(!ok.length){r0.notes.push('Aucune voie possible : '+c.map(r=>`${r.k} ${r.ko}`).join(' ; '));alert(home,`${fmt(e.t)} · ${m.id} : aucune voie libre`)}
    else{const b=ok[0],x=b.x,T=tr[b.k].t,sd=SITES[b.sk].sides,ds=SITES[b.sk].dSide;
     T&&(tr[b.k].seq=b.ns);where[m.uid]=b.k;Object.assign(r0,{track:b.k,site:b.sk,free:b.free,alt:ok[1]?.k||null,from:x.from});
     if(m.parent)r0.notes.push(`Dételée du ${m.parent}`+(follow?` : suit sa rame à ${SITES[b.sk].name}`:''));
-    if(moved){r0.notes.push(`Pas de place à ${SITES[home].name} → garé à ${SITES[b.sk].name}`);alert(home,`${m.id} envoyé à ${SITES[b.sk].name} (voie ${b.k}) : plus de place à ${SITES[home].name}`)}
+    if(moved){r0.notes.push(`Pas de place à ${SITES[home].name} le ${fmt(e.t)} → garé à ${SITES[b.sk].name}`);alert(home,`${fmt(e.t)} · ${m.id} envoyé à ${SITES[b.sk].name} (voie ${b.k}) : plus de place à ${SITES[home].name}`)}
     if(b.d>0)r0.notes.push(`Ordre de sortie non respecté sur la ${b.k} : manœuvre probable`);
     if(x.trac==='E'&&T.elec==='part')r0.notes.push(`Garer sous la partie électrifiée, côté ${sd.C}`);
     const pf=T.pref,pn=p=>Object.values(tr).filter(v=>v.site===b.sk&&v.t.pref===p).map(v=>v.t.id);
@@ -406,9 +413,10 @@ $('nowBtn').addEventListener('click',()=>{viewT=S.start;setSlider();draw()});
 function renderProp(){
  const cur=siteId();
  const ms=(R.MV||[]).filter(m=>m.site===cur||R.res[m.uid]?.site===cur).sort((a,b)=>(a.arr??0)-(b.arr??0));
- $('propBody').innerHTML=ms.length?ms.map(m=>{const r=R.res[m.uid]||{notes:[]},other=r.site&&r.site!==m.site,sd=SITES[r.site||cur].sides;
+ let lastDay=null;
+ $('propBody').innerHTML=ms.length?ms.map(m=>{const dk=m.arr!=null?new Date(m.arr).toDateString():'';const head=dk!==lastDay?`<tr class="dayrow"><td colspan="6" data-l="">${m.arr!=null?esc(dayTitle(m.arr)):'Sans date'}</td></tr>`:'';lastDay=dk;const r=R.res[m.uid]||{notes:[]},other=r.site&&r.site!==m.site,sd=SITES[r.site||cur].sides;
   const where=r.track?`<span class="pill ${r.notes.some(n=>/manœuvre/.test(n))?'ko':other?'':'ok'}">${other||r.site!==cur?esc(SITES[r.site].name)+' ':''}Voie ${esc(r.track)}</span>`:'<span class="pill ko">Aucune</span>';
-  return `<tr><td>${m.parent?'↳ ':''}<b>${esc(m.id)}</b>${m.parent?'<div class="small">loc dételée</div>':''}${m.site!==cur?`<div class="small">vient de ${esc(SITES[m.site].name)}</div>`:''}</td><td class="t">${fmt(m.arr)}</td><td class="t">${fmt(m.dep)}</td><td class="num">${m.len} m</td>
+  return head+`<tr><td>${m.parent?'↳ ':''}<b>${esc(m.id)}</b>${m.parent?'<div class="small">loc dételée</div>':''}${m.site!==cur?`<div class="small">vient de ${esc(SITES[m.site].name)}</div>`:''}</td><td class="t">${fmt(m.arr)}</td><td class="t">${fmt(m.dep)}</td><td class="num">${m.len} m</td>
   <td>${where}${r.alt?`<div class="small">sinon ${esc(r.alt)}</div>`:''}</td>
   <td>${r.notes.map(n=>`<div class="${/bloqu|manœuvre|Aucune|impasse|hors service|Pas de place/.test(n)?'warn':'small'}">${esc(n)}</div>`).join('')}${r.track?`<div class="small">${Math.round(r.free)} m restants · entre côté ${esc(sd[r.from]||'')}</div>`:''}</td></tr>`}).join('')
  :'<tr><td colspan="6" class="small">Aucun mouvement. Importe un fichier ou ajoute des trains dans l\'onglet Arrivées / départs.</td></tr>';
