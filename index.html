@@ -306,11 +306,13 @@ function conflicts(seq){let c=0;seq.forEach((a,i)=>{const da=a.dep??Infinity;if(
 function offsets(t,seq){if(t.elec==='part'||t.type!=='imp'){let x=0;return seq.map(a=>{const o=x;x+=a.len+S.margin;return o})}
  let x=t.len;const o=[];for(let i=seq.length-1;i>=0;i--){x-=seq[i].len;o[i]=x;x-=S.margin}return o}
 function used(seq){return seq.reduce((s,a)=>s+a.len,0)+S.margin*Math.max(0,seq.length-1)}
+const isLoc=a=>{const k=kind(a.id);return k==='locE'||k==='locD'||/^HL[ED]\b/.test(a.id||'')||(a.trac!=='W'&&a.len<=30)};
 function evalTrack(t,seq,x,sk){
  const SD=SITES[sk].sides;
  const op=opens(t);const hs=hsOn(t.id,x.arr,x.dep);if(hs.length)return{ko:`hors service ${fmt(hs[0].from)} → ${fmt(hs[0].to)}`};
  if(!op[x.from])return{ko:`entrée impossible côté ${SD[x.from]}`};
  if(!op[x.to])return{ko:`sortie impossible vers ${SD[x.to]}`};
+ if(!isLoc(x)&&seq.some(a=>!isLoc(a)))return{ko:'déjà un train sur la voie'};  // un seul train (rame, wagons) par voie ; les locs peuvent toujours s'y ajouter
  const need=used(seq)+(seq.length?S.margin:0)+x.len;if(need>t.len)return{ko:`trop courte (${Math.max(0,Math.round(t.len-used(seq)-(seq.length?S.margin:0)))} m libres)`};
  const ns=x.from==='C'?[x,...seq]:[...seq,x];
  if(x.trac==='E'&&t.elec==='non')return{ko:'pas de caténaire'};
