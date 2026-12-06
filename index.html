@@ -266,9 +266,11 @@ const TR={E:'HLE',D:'HLD',W:'Wagons'};
 const KIND={locE:'HLE',locD:'HLD',train:'Train'};
 function applyKind(o,lenSet){const k=kind(o.id);if(k==='locE')o.trac='E';if(k==='locD')o.trac='D';if(!lenSet)o.len=k==='locE'||k==='locD'?S.loc:400;return o}
 let S;
+function cleanOdd(st){const lim=Date.now()+21*864e5;if(st.deps)st.deps=st.deps.filter(d=>d.dep<lim);if(st.moves)st.moves=st.moves.filter(m=>!(m.src==='railcube'&&m.arr>lim));(st.present||[]).forEach(p=>{if(p.dep!=null&&p.dep>lim)p.dep=null});return st}
 function load(){try{S=JSON.parse(localStorage.getItem(SITE.key))}catch(e){S=null}
  if(!S||!S.tracks)S={tracks:DEF_T(),present:[],moves:[],margin:10,loc:20,start:Date.now()};
  if(!S.v2){const d=DEF_T();S.tracks.forEach(t=>{if(t.pref==null)t.pref=(d.find(x=>x.id===t.id)||{}).pref||(t.prefE?'E':'');delete t.prefE});S.v2=1}
+ cleanOdd(S);
  if(!S.v3){const old={'320':600,'353':650,'354':650,'362':400};S.tracks.forEach(t=>{const d=SITE.tracks.find(x=>x.id===t.id);if(d&&siteId()==='chatelet'&&old[t.id]===t.len){t.len=d.len;t.fx=d.fx;if(t.elec==='oui')t.elen=d.len}});S.v3=1}}
 function save(){try{localStorage.setItem(SITE.key,JSON.stringify(S))}catch(e){}try{window.FaisceauApp?.onLocalChange?.(siteId())}catch(e){}}
 const opens=t=>t.type==='imp'?{C:true,N:false}:{C:true,N:true};
@@ -705,9 +707,12 @@ function parseRailcube(raw){
   const tm=[...txt.matchAll(/\b(\d{2})\s*:\s*(\d{2})\b(?:\s*\(\s*\+\s*(\d+)\s*\))?/g)];
   if(!dm||!tm.length)return null;
   let y=year;const m=+dm[2]-1;if(m<mon-6)y++;if(m>mon+6)y--;
-  const delay=tm[0][3]?+tm[0][3]:0;
-  const t0=new Date(y,m,+dm[1],+tm[0][1],+tm[0][2]).getTime();
-  let t1=tm[1]?new Date(y,m,+dm[1],+tm[1][1],+tm[1][2]).getTime():null;if(t1!=null){if(tm[1][3])t1+=+tm[1][3]*864e5;else if(t1<t0)t1+=864e5}
+  const plus=tm.map(t=>t[3]?+t[3]:0);const delay=plus.find(v=>v>3)||0;
+  const at_=t=>new Date(y,m,+dm[1],+t[1],+t[2]).getTime();
+  const di=plus.findIndex(v=>v>3);
+  const depAt=at_(tm[di>=0?di:0])+delay*6e4;              // départ de Châtelet : l'heure qui porte le retard, sinon la première
+  const t0=at_(tm[0]);
+  let t1=tm[1]?at_(tm[1]):null;if(t1!=null){if(plus[1]>=1&&plus[1]<=3)t1+=plus[1]*864e5;else if(t1<t0)t1+=864e5}   // arrivée à Châtelet : la seconde heure
   const lastT=tm[tm.length-1];const tail=txt.slice(lastT.index+lastT[0].length).replace(/\([^)]*\)/g,' ');
   const locs=[...tail.matchAll(/\b(\d{3}\s*-\s*\d{3}|\d{6}|\d{4})\b/g)].map(x=>nid(x[1]));
   // client : la ligne juste avant la date
@@ -727,8 +732,9 @@ function parseRailcube(raw){
    if(pIdx<0)pIdx=i;place.push(sg);place._last=i});
   const where=place.join(' ').replace(/\s+/g,' ').trim();
   const kind=(fIdx>=0&&pIdx>=0&&pIdx<fIdx)?'arr':'dep';
-  const at=kind==='dep'?t0+delay*6e4:(t1!=null?t1:t0)+delay*6e4;
-  return{kind,num,client,dest:where,dep:at,locs,on:true}}).filter(Boolean)}
+  const at=kind==='dep'?depAt:(t1!=null?t1:t0)+delay*6e4;
+  const off=(at-Date.now())/864e5,odd=off>21||off<-2;
+  return{kind,num,client,dest:where,dep:at,locs,on:!odd,odd}}).filter(Boolean)}
 let DEPDRAFT=null;
 function renderDepDraft(){const box=$('rcOut');if(!DEPDRAFT){box.innerHTML='';return}
  if(!DEPDRAFT.length){box.innerHTML='<p class="warn">Aucun départ reconnu. Essaie une capture plus nette, ou ajoute la ligne à la main.</p>'+rcAddRow();return}
@@ -738,7 +744,7 @@ function renderDepDraft(){const box=$('rcOut');if(!DEPDRAFT){box.innerHTML='';re
   <td><input data-rc="${i}" data-f="num" value="${esc(d.num)}" style="min-width:80px"></td>
   <td><input data-rc="${i}" data-f="client" value="${esc(d.client)}" style="min-width:110px"></td>
   <td><input data-rc="${i}" data-f="dest" value="${esc(d.dest)}" style="min-width:130px"></td>
-  <td><input type="datetime-local" data-rc="${i}" data-f="dep" value="${d.dep?dtl(d.dep):''}" style="min-width:190px"></td>
+  <td><input type="datetime-local" data-rc="${i}" data-f="dep" value="${d.dep?dtl(d.dep):''}" style="min-width:190px">${d.odd?'<div class="warn small">Date douteuse : vérifie-la</div>':''}</td>
   <td><input data-rc="${i}" data-f="locs" value="${esc((d.locs||[]).join(', '))}" style="min-width:100px"></td></tr>`).join('')}</tbody></table></div>`+rcAddRow()}
 const rcAddRow=()=>`<div class="row"><button id="rcPlus" type="button">+ Ajouter une ligne</button><button class="pri" id="rcSave" type="button">Enregistrer les départs</button><button id="rcCancel" type="button">Annuler</button></div>`;
 function renderDeps(){const st=peek(DEP_SITE),deps=(st.deps||[]).filter(d=>d.dep>Date.now()-6*36e5).sort((a,b)=>a.dep-b.dep);autoDeps();
