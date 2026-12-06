@@ -336,7 +336,7 @@ let G_HS=[];
 const hsOn=(tk,a,b)=>G_HS.filter(h=>h.track===tk&&h.from<(b??Infinity)&&h.to>a);
 /* priorité au site de l'arrivée ; Châtelet déborde sur Monceau (BACKUP) quand aucune voie n'a la place */
 const BACKUP={chatelet:'monceau'};
-function peek(k){if(SITES[k]===SITE)return S;try{const v=JSON.parse(localStorage.getItem(SITES[k].key));if(v&&v.tracks)return v}catch(e){}return{tracks:JSON.parse(JSON.stringify(SITES[k].tracks)),present:[],moves:[],hs:[]}}
+function peek(k){if(SITES[k]===SITE)return S;try{const v=JSON.parse(localStorage.getItem(SITES[k].key));if(v&&v.tracks)return cleanOdd(v)}catch(e){}return{tracks:JSON.parse(JSON.stringify(SITES[k].tracks)),present:[],moves:[],hs:[]}}
 function simulate(){
  const AD=autoDeps();
  const cur=siteId(),ST={};Object.keys(SITES).forEach(k=>ST[k]=peek(k));
@@ -790,7 +790,7 @@ window.FaisceauApp=Object.assign(window.FaisceauApp||{},{
  getState:k=>{const v=SITES[k]===SITE?S:peek(k);const{last,...rest}=v;return rest},
  userName:()=>{try{return localStorage.getItem('faisceauNom')||''}catch(e){return''}},
  applyRemote(k,state,meta){if(!SITES[k]||!state||!state.tracks)return;
-  const loc=SITES[k]===SITE?S:peek(k);const st={...state,v2:1,v3:1,last:meta&&meta.who?{by:meta.who,at:meta.rev}:loc.last};
+  const loc=SITES[k]===SITE?S:peek(k);const st={...cleanOdd(JSON.parse(JSON.stringify(state))),v2:1,v3:1,last:meta&&meta.who?{by:meta.who,at:meta.rev}:loc.last};
   try{localStorage.setItem(SITES[k].key,JSON.stringify(st))}catch(e){}
   if(SITES[k]===SITE){S=st;startInput()}render()},
  syncStatus(kind,msg){const el=$('syncState');el.textContent=msg;el.style.color=kind==='err'?'var(--coral)':kind==='ok'?'var(--acc)':'var(--mute)';
