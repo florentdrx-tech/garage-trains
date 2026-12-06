@@ -272,6 +272,7 @@ function load(){try{S=JSON.parse(localStorage.getItem(SITE.key))}catch(e){S=null
  if(!S||!S.tracks)S={tracks:DEF_T(),present:[],moves:[],margin:10,loc:20,start:Date.now()};
  if(!S.v2){const d=DEF_T();S.tracks.forEach(t=>{if(t.pref==null)t.pref=(d.find(x=>x.id===t.id)||{}).pref||(t.prefE?'E':'');delete t.prefE});S.v2=1}
  cleanOdd(S);
+ if(!S.v4){if(S.alias!=null&&!/\b60710\b/.test(S.alias))S.alias=S.alias.trim()+'\n60710 = 48526';S.v4=1}
  if(!S.v3){const old={'320':600,'353':650,'354':650,'362':400};S.tracks.forEach(t=>{const d=SITE.tracks.find(x=>x.id===t.id);if(d&&siteId()==='chatelet'&&old[t.id]===t.len){t.len=d.len;t.fx=d.fx;if(t.elec==='oui')t.elen=d.len}});S.v3=1}}
 function save(){try{localStorage.setItem(SITE.key,JSON.stringify(S))}catch(e){}try{window.FaisceauApp?.onLocalChange?.(siteId())}catch(e){}}
 const opens=t=>t.type==='imp'?{C:true,N:false}:{C:true,N:true};
@@ -677,7 +678,7 @@ $('tmOut').addEventListener('click',e=>{if(e.target.id==='tmApply')applyParsed()
    même numéro (ou numéro correspondant, ex. 65711 → 48525), sinon rame du même client, et les locs prévues.
    Une heure de départ encodée à la main sur un engin passe toujours avant. Les lignes « DA » sont ignorées. */
 const DEP_SITE='chatelet';
-const DEF_ALIAS='65711 = 48525';
+const DEF_ALIAS='65711 = 48525\n60710 = 48526';
 const sideFor=(dest,site)=>site==='monceau'?'N':/dry\s*port|charleroi|aperam/i.test(dest||'')?'C':'N';
 function aliasMap(){const st=peek(DEP_SITE),m={};String(st.alias??DEF_ALIAS).split(/\n|;/).forEach(l=>{const x=l.match(/(\d{4,6})\s*[=→>:\-]+\s*(\S+)/);if(x)m[x[1]]=x[2]});return m}
 const nid=s=>String(s||'').replace(/[\s\-]/g,'');
