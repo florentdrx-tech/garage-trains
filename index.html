@@ -62,14 +62,33 @@ pre,.scroll{overflow-x:auto}
     <div class="clock"><b id="clk">--:--</b><button id="nowBtn" type="button">Début</button></div>
   </div>
   <input id="slider" type="range" min="0" max="100" value="0" aria-label="Heure affichée sur le schéma">
-  <div class="fig" id="fig"><svg id="svg" role="img" aria-label="Schéma des voies de garage"></svg></div>
+  <div class="figs">
+    <div><button type="button" class="figt" data-site="chatelet" id="fig1t">Châtelet</button><div class="fig" id="fig"><svg id="svg" role="img" aria-label="Schéma des voies de garage"></svg></div></div>
+    <div class="fig2w"><button type="button" class="figt" data-site="monceau" id="fig2t">Monceau (secours)</button><div class="fig" id="fig2"><svg id="svg2" role="img" aria-label="Schéma des voies de Monceau"></svg></div></div>
+  </div>
   <div class="legend"><span><i style="background:var(--lime)"></i>HLE / train électrique</span><span><i style="background:#f2a65a"></i>HLD</span><span><i style="background:#b9c7c2"></i>Wagons</span><span><i style="border-top:3px dashed var(--coral);height:0"></i>Voie hors service</span><span><i style="border:2px solid var(--coral)"></i>Sortie bloquée</span><span><i style="border-top:2px dashed var(--lime);height:0"></i>Caténaire</span></div>
   <div class="alerts" id="alerts"></div>
 </div>
 </section>
 
 <style>
-.tabs{display:flex;gap:6px;overflow-x:auto;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2;padding:8px max(5vw,16px) 0}
+.tabs{display:flex;gap:6px;overflow-x:auto;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2;padding:8px max(5vw,16px) 0;margin:0 calc(-1 * max(5vw,16px)) 18px}
+.mainband{padding-top:0}
+.figt{display:none;background:none;border:0;color:#fff;padding:0;min-height:36px;font:600 18px "Inter Tight",Inter,sans-serif;text-align:left}
+.fig2w{display:none}
+/* version PC : les deux gares côte à côte, propositions toujours visibles à gauche, encodage à droite */
+@media(min-width:1100px){
+ .wrap{max-width:1560px}
+ .figs{display:grid;grid-template-columns:1fr 1fr;gap:36px}.fig2w{display:block}.figt{display:block}.figt[aria-current=true]{text-decoration:underline;text-decoration-color:var(--lime);text-underline-offset:6px}
+ .main{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:0 44px;align-items:start;padding-top:24px}
+ .main>.tabs{grid-column:2;grid-row:1;margin:0 0 18px;padding:8px 0 0}
+ .main>#prop{display:block;grid-column:1;grid-row:1/span 2;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;padding-right:8px}
+ .main>.pane:not(#prop){grid-column:2;grid-row:2}
+ .tabs button[data-p=prop]{display:none}
+ .main table{font-size:15px}
+ .main>.pane:not(#prop){overflow-x:auto}
+ #sitList table input[type=datetime-local]{min-width:170px!important}
+}
 .tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;flex:none}
 .tabs button[aria-selected=true]{border-bottom-color:var(--acc);color:var(--acc)}
 .pane{display:none}.pane.on{display:block}
@@ -89,6 +108,9 @@ pre,.scroll{overflow-x:auto}
 @media(max-width:600px){.stack tr.dayrow td{padding-inline-start:8px}.stack tr.dayrow td::before{display:none}}
 .tm{border-top:1px solid var(--line);padding:10px 0;display:flex;flex-direction:column;gap:4px}.tm .pill{margin:2px 0}.ck{display:flex;gap:8px;align-items:center;color:var(--ink)}.ck input{width:20px;min-height:20px}
 </style>
+
+
+<section class="band mainband"><div class="wrap main">
 <nav class="tabs" role="tablist">
   <button role="tab" data-p="prop" aria-selected="true">Propositions</button>
   <button role="tab" data-p="sit">Situation actuelle</button>
@@ -96,8 +118,6 @@ pre,.scroll{overflow-x:auto}
   <button role="tab" data-p="voies">Voies</button>
   <button role="tab" data-p="share">Équipe</button>
 </nav>
-
-<section class="band"><div class="wrap">
 
 <div class="pane on" id="prop">
   <h2>Propositions de garage</h2>
@@ -408,16 +428,18 @@ function stateAt(t){let s=R.snaps[0];for(const x of R.snaps){if(x.t<=t)s=x;else 
 
 /* ---------- TCO ---------- */
 let viewT=0;const svg=$('svg'),fig=$('fig');
-function draw(){
+const isPC=()=>matchMedia('(min-width:1100px)').matches;
+function draw(){if(isPC()){drawOn($('svg'),'chatelet');drawOn($('svg2'),'monceau')}else drawOn($('svg'),siteId())}
+function drawOn(svg,sk){const ST=peek(sk),TR=ST.tracks||[],SIDE=SITES[sk].sides,HS=ST.hs||[];
  const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
- const st=stateAt(viewT),n=S.tracks.length,padL=W<520?44:64,padR=W<520?14:24,top=36,rowH=(H-top-30)/Math.max(n,1);
- const maxL=Math.max(...S.tracks.map(t=>t.len),1),sc=(W-padL-padR)/maxL;
+ const st=stateAt(viewT),n=TR.length,padL=W<520?44:64,padR=W<520?14:24,top=36,rowH=(H-top-30)/Math.max(n,1);
+ const maxL=Math.max(...TR.map(t=>t.len),1),sc=(W-padL-padR)/maxL;
  let h=`<text x="${padL}" y="18" fill="#cfe5dc" font-size="13">◂ ${esc(SIDE.C)}</text><text x="${W-padR}" y="18" fill="#cfe5dc" font-size="13" text-anchor="end">${esc(SIDE.N)} ▸</text>`;
- S.tracks.forEach((t,r)=>{const y=top+rowH*r+rowH*0.62,x0=padL,x1=padL+t.len*sc;
+ TR.forEach((t,r)=>{const y=top+rowH*r+rowH*0.62,x0=padL,x1=padL+t.len*sc;
   h+=`<text x="${padL-10}" y="${y+5}" fill="#fff" font-size="15" font-weight="600" text-anchor="end">${esc(t.id)}</text>`;
   const el=t.elec==='oui'?t.len:t.elec==='part'?Math.min(t.elen,t.len):0;
   if(el)h+=`<line x1="${x0}" y1="${y-22}" x2="${x0+el*sc}" y2="${y-22}" stroke="#e6f5c8" stroke-width="1.5" stroke-dasharray="6 5"/>`;
-  const hsNow=(S.hs||[]).find(q=>q.track===t.id&&q.from<=viewT&&q.to>viewT);
+  const hsNow=HS.find(q=>q.track===t.id&&q.from<=viewT&&q.to>viewT);
   h+=`<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="${hsNow?'#ff6f59':'#7fb3a4'}" stroke-width="3" stroke-linecap="round" ${hsNow?'stroke-dasharray="8 6"':''}/>`;
   if(hsNow)h+=`<text x="${padL-10}" y="${y+21}" fill="#ff6f59" font-size="13" font-weight="600" text-anchor="end">HS</text>`;
   if(t.type==='imp')h+=`<rect x="${x1}" y="${y-9}" width="5" height="18" fill="#ff6f59"/>`;
@@ -428,7 +450,7 @@ function draw(){
    else{sm++;h+=`<text x="${Math.min(Math.max(x+w/2,lab.length*3.8+4),W-lab.length*3.8-4)}" y="${y+(sm%2?26:41)}" font-size="13" fill="#fff" text-anchor="middle">${lab}</text>`}});
  });
  svg.innerHTML=h}
-const ro=new ResizeObserver(draw);ro.observe(fig);
+const ro=new ResizeObserver(draw);ro.observe(fig);ro.observe($('fig2'));
 function setSlider(){const sl=$('slider'),a=S.start,b=Math.max(R.end+36e5,a+36e5);sl.min=a;sl.max=b;sl.step=3e5;if(viewT<a||viewT>b)viewT=a;sl.value=viewT;$('clk').textContent=fmt(viewT)}
 $('slider').addEventListener('input',e=>{viewT=+e.target.value;$('clk').textContent=fmt(viewT);draw()});
 $('nowBtn').addEventListener('click',()=>{viewT=S.start;setSlider();draw()});
@@ -473,12 +495,16 @@ function siteTexts(){
  $('locHint').textContent='La loc est garée à part'+(E.length?` (6 chiffres → ${joinEt(E)})`:'');
  $('thElen').textContent=`Électrifiée sur (m, côté ${SIDE.C})`;
  $('site').innerHTML=Object.entries(SITES).map(([k,v])=>`<option value="${k}"${v===SITE?' selected':''}>${esc(v.name)}</option>`).join('');
- document.title='Garage des trains – '+SITE.name}
+ document.title='Garage des trains – '+SITE.name;document.querySelectorAll('.figt').forEach(b=>b.setAttribute('aria-current',b.dataset.site===siteId()))}
 function render(){siteTexts();simulate();setSlider();draw();renderProp();renderSit();renderMov();renderTr();if(typeof renderShare==='function')renderShare();if(typeof renderDeps==='function')renderDeps()}
 function all(){save();render()}
 
 /* ---------- événements ---------- */
 document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id===b.dataset.p))}));
+/* PC : l'onglet Propositions est toujours affiché à gauche, on ouvre donc la Situation à droite */
+function pcTabs(){if(isPC()&&document.querySelector('.tabs button[aria-selected=true]')?.dataset.p==='prop')document.querySelector('.tabs button[data-p=sit]').click();draw()}
+matchMedia('(min-width:1100px)').addEventListener('change',pcTabs);
+document.querySelectorAll('.figt').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.site;if(SITES[k]&&SITES[k]!==SITE){$('site').value=k;$('site').dispatchEvent(new Event('change'))}}));
 $('startD').addEventListener('change',e=>{const v=new Date(e.target.value).getTime();if(isFinite(v)){S.start=v;all()}});
 const uniq=(id)=>{let k=id||'T',n=2;while(S.moves.some(m=>m.id===k)||S.present.some(p=>p.id===k))k=`${id} (${n++})`;return k};
 $('pAdd').addEventListener('click',()=>{const ids=$('pId').value.split(/[,;+\n]/).map(s=>s.trim()).filter(Boolean);if(!ids.length){$('pId').focus();return}
@@ -921,7 +947,7 @@ $('teamLeave').addEventListener('click',()=>{window.FaisceauApp.leaveTeam?.();$(
  addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;if(!standalone){$('installBox').style.display='';$('installBtn').style.display=''}});
  $('installBtn').addEventListener('click',async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice.catch(()=>{});deferred=null;$('installBox').style.display='none'});}
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){navigator.serviceWorker.register('sw.js').then(reg=>{reg.addEventListener('updatefound',()=>{const w=reg.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller){const b=document.createElement('button');b.textContent='Nouvelle version disponible : recharger';b.className='pri';b.style.cssText='position:fixed;left:16px;right:16px;bottom:16px;z-index:9';b.onclick=()=>location.reload();document.body.appendChild(b)}})})}).catch(()=>{})}
-load();startInput();all();
+load();startInput();all();pcTabs();
 }
 </script>
 <script type="module" src="sync.js?v=3"></script>
