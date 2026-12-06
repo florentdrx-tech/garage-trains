@@ -334,13 +334,23 @@ function planDep(ids,client,after,used){const deps=(peek(DEP_SITE).deps||[]).fil
  const al=aliasMap(),I=ids.map(nid);let d=deps.find(d=>I.includes(nid(d.num))||(al[d.num]&&I.includes(nid(al[d.num]))));
  if(!d&&client){const c=low(client).split(/\s+/)[0];d=deps.find(d=>d.client&&low(d.client).split(/\s+/)[0]===c)}
  if(d)used.add(d);return d}
-function expand(st,sk){const out=[],used=new Set();for(const m0 of st.moves||[]){const m={...m0};
+/* échange de loc : le 48525 (Aperam → Mannheim) laisse sa HLD à Châtelet et repart avec la HLE arrivée avec le 48526 précédent */
+const LOCO_SWAP=[{stop:'48525',from:'48526'}];
+const isStopMove=m=>m.stop||(m.src==='railcube'&&STOPOVERS[m.id]&&m.dep!=null);
+function swapPlan(moves){const plan={};
+ for(const r of LOCO_SWAP)for(const s of moves.filter(m=>m.id===r.stop&&isStopMove(m))){
+  (s.locs||[]).forEach(l=>{if(kind(l)==='locD')plan[s.id+'|'+l]={dep:null,note:`HLD laissée par le ${s.id} (reste en gare)`}});
+  const src=moves.filter(m=>m.id===r.from&&m.arr!=null&&m.arr<s.arr).sort((a,b)=>b.arr-a.arr)[0];
+  if(src)(src.locs||[]).filter(l=>kind(l)==='locE').forEach(l=>{plan[src.id+'|'+l]={dep:s.dep-6e5,note:`repart avec le ${s.id} à ${fmt(s.dep)}`}})}
+ return plan}
+function expand(st,sk){const out=[],used=new Set(),SW=swapPlan(st.moves||[]);for(const m0 of st.moves||[]){const m={...m0};
  if(m.dep==null&&m.arr!=null){const d=planDep([m.id],m.client,m.arr,used);if(d){m.dep=d.dep;m.to=sideFor(d.dest,sk);m.planNote=`part ${d.num} → ${d.dest} ${fmt(d.dep)}`}}
  const L=m.locs||[];const light=kind(m.id)==='light';
  if(light){if(!L.length)out.push({...m,id:m.id+' (machine)',len:S.loc,trac:'E',note:'machine seule, numéro inconnu'})}
  else out.push(L.length?{...m,trac:'W'}:{...m});
  L.forEach((l,i)=>{const ld=m0.dep==null?(peek(DEP_SITE).deps||[]).filter(d=>d.dep>m.arr&&(d.locs||[]).map(nid).includes(nid(l))).sort((x,y)=>x.dep-y.dep)[0]:null;
-  const o=light?applyKind({id:l,arr:m.arr+6e4*i,dep:ld?ld.dep:m.dep,len:0,trac:'E',from:'C',to:'C',lightOf:m.id},false):applyKind({id:l,arr:m.arr+6e4*(i+1),dep:ld?ld.dep:(m.dep!=null?m.dep-6e5:null),len:0,trac:'E',from:'C',to:'C',parent:m.id},false);if(!/loc/.test(kind(l)||''))o.len=S.loc;out.push(o)})}
+  const sw=SW[m.id+'|'+l];
+  const o=light?applyKind({id:l,arr:m.arr+6e4*i,dep:ld?ld.dep:m.dep,len:0,trac:'E',from:'C',to:'C',lightOf:m.id},false):applyKind({id:l,arr:m.arr+6e4*(i+1),dep:sw?sw.dep:ld?ld.dep:(m.dep!=null?m.dep-6e5:null),len:0,trac:'E',from:'C',to:'C',parent:m.id,swapNote:sw?sw.note:''},false);if(!/loc/.test(kind(l)||''))o.len=S.loc;out.push(o)})}
  out.forEach(o=>{o.site=sk;o.uid=sk+'|'+o.id});return out}
 let G_HS=[];
 const hsOn=(tk,a,b)=>G_HS.filter(h=>h.track===tk&&h.from<(b??Infinity)&&h.to>a);
@@ -381,7 +391,7 @@ function simulate(){
    if(!ok.length){r0.notes.push('Aucune voie possible : '+c.map(r=>`${r.k} ${r.ko}`).join(' ; '));alert(home,`${fmt(e.t)} · ${m.id} : aucune voie libre`)}
    else{const b=ok[0],x=b.x,T=tr[b.k].t,sd=SITES[b.sk].sides,ds=SITES[b.sk].dSide;
     T&&(tr[b.k].seq=b.ns);where[m.uid]=b.k;Object.assign(r0,{track:b.k,site:b.sk,free:b.free,alt:ok[1]?.k||null,from:x.from});
-    if(m.lightOf)r0.notes.push(`Arrive en machine seule (${m.lightOf})`);if(m.parent)r0.notes.push(`Dételée du ${m.parent}`+(follow?` : suit sa rame à ${SITES[b.sk].name}`:''));
+    if(m.lightOf)r0.notes.push(`Arrive en machine seule (${m.lightOf})`);if(m.swapNote)r0.notes.push(m.swapNote);if(m.parent)r0.notes.push(`Dételée du ${m.parent}`+(follow?` : suit sa rame à ${SITES[b.sk].name}`:''));
     if(moved){r0.notes.push(`Pas de place à ${SITES[home].name} le ${fmt(e.t)} → garé à ${SITES[b.sk].name}`);alert(home,`${fmt(e.t)} · ${m.id} envoyé à ${SITES[b.sk].name} (voie ${b.k}) : plus de place à ${SITES[home].name}`)}
     if(b.d>0)r0.notes.push(`Ordre de sortie non respecté sur la ${b.k} : manœuvre probable`);
     if(x.trac==='E'&&T.elec==='part')r0.notes.push(`Garer sous la partie électrifiée, côté ${sd.C}`);
@@ -878,7 +888,7 @@ $('rcOut').addEventListener('click',e=>{const id=e.target.id;
   saveDepsTo(st=>{const same=(x,d)=>x.num===d.num&&Math.abs(x.dep-d.dep)<12*36e5;
    st.deps=[...(st.deps||[]).filter(x=>x.dep>Date.now()-864e5&&!D.some(d=>same(x,d))),...D.map(({_found,kind,crop,odd,...d})=>d)];
    A.forEach(a=>{st.moves=(st.moves||[]).filter(m=>!(m.id===a.num&&Math.abs((m.arr||0)-a.dep)<12*36e5));
-    st.moves.push({id:a.num,arr:a.dep,dep:a.depOut??null,len:400,est:true,trac:'W',from:a.stop?'C':sideFor(a.dest,DEP_SITE),to:a.stop?'N':'C',locs:a.locs,src:'railcube',client:a.client,origin:a.dest})})});
+    st.moves.push({id:a.num,arr:a.dep,dep:a.depOut??null,stop:!!a.stop,len:400,est:true,trac:'W',from:a.stop?'C':sideFor(a.dest,DEP_SITE),to:a.stop?'N':'C',locs:a.locs,src:'railcube',client:a.client,origin:a.dest})})});
   $('rcMsg').textContent=`${D.length} départ(s) et ${A.length} arrivée(s) enregistré(s).`+(DEPDRAFT.length>ok.length?` ${DEPDRAFT.length-ok.length} ligne(s) incomplète(s) ou décochée(s) ignorée(s).`:'');DEPDRAFT=null;$('rcIn').value='';renderDepDraft()}});
 $('depBody').addEventListener('click',e=>{const k=e.target.dataset?.deprm;if(!k)return;const[num,dep]=k.split('|');saveDepsTo(st=>{st.deps=(st.deps||[]).filter(d=>!(d.num===num&&String(d.dep)===dep))})});
 $('aliasIn').addEventListener('change',e=>saveDepsTo(st=>{st.alias=e.target.value}));
