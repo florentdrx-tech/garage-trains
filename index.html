@@ -273,6 +273,8 @@ function load(){try{S=JSON.parse(localStorage.getItem(SITE.key))}catch(e){S=null
  if(!S||!S.tracks)S={tracks:DEF_T(),present:[],moves:[],margin:10,loc:20,start:Date.now()};
  if(!S.v2){const d=DEF_T();S.tracks.forEach(t=>{if(t.pref==null)t.pref=(d.find(x=>x.id===t.id)||{}).pref||(t.prefE?'E':'');delete t.prefE});S.v2=1}
  cleanOdd(S);
+ /* état incomplet (ex. Monceau créé par un import ou par l'équipe) : valeurs par défaut */
+ if(!isFinite(S.start))S.start=Date.now();if(!isFinite(S.margin))S.margin=10;if(!isFinite(S.loc))S.loc=20;S.present=S.present||[];S.moves=S.moves||[];S.hs=S.hs||[];
  if(!S.v5){if(S.alias!=null){S.alias=S.alias.split('\n').filter(l=>!/^\s*60710\s*=\s*48526\s*$/.test(l)).join('\n').trim();if(!/^\s*60711\s*=/m.test(S.alias))S.alias+='\n60711 = 48526';if(!/^\s*48525\s*=/m.test(S.alias))S.alias+='\n48525 = 60710';S.alias=S.alias.trim()}S.v4=S.v5=1}
  if(!S.v7){if(S.alias!=null){S.alias=S.alias.split('\n').filter(l=>!/^\s*48525\s*=\s*60710\s*$/.test(l)).join('\n').trim();if(!/^\s*65700\s*=/m.test(S.alias))S.alias=(S.alias+'\n65700 = 65710').trim()}S.v7=1}
  if(!S.v8){if(S.alias!=null){S.alias=S.alias.split('\n').filter(l=>!/^\s*(65711\s*=\s*48525|65700\s*=\s*65710)\s*$/.test(l)).join('\n').trim();if(!/^\s*65700\s*=/m.test(S.alias))S.alias=(S.alias+'\n65700 = 60710').trim()}S.v8=1}
@@ -356,7 +358,7 @@ let G_HS=[];
 const hsOn=(tk,a,b)=>G_HS.filter(h=>h.track===tk&&h.from<(b??Infinity)&&h.to>a);
 /* priorité au site de l'arrivée ; Châtelet déborde sur Monceau (BACKUP) quand aucune voie n'a la place */
 const BACKUP={chatelet:'monceau'};
-function peek(k){if(SITES[k]===SITE)return S;try{const v=JSON.parse(localStorage.getItem(SITES[k].key));if(v&&v.tracks)return cleanOdd(v)}catch(e){}return{tracks:JSON.parse(JSON.stringify(SITES[k].tracks)),present:[],moves:[],hs:[]}}
+function peek(k){if(SITES[k]===SITE)return S;try{const v=JSON.parse(localStorage.getItem(SITES[k].key));if(v&&v.tracks)return cleanOdd(v)}catch(e){}return{tracks:JSON.parse(JSON.stringify(SITES[k].tracks)),present:[],moves:[],hs:[],start:Date.now(),margin:10,loc:20}}
 function simulate(){
  const AD=autoDeps();
  const cur=siteId(),ST={};Object.keys(SITES).forEach(k=>ST[k]=peek(k));
@@ -900,6 +902,7 @@ window.FaisceauApp=Object.assign(window.FaisceauApp||{},{
  userName:()=>{try{return localStorage.getItem('faisceauNom')||''}catch(e){return''}},
  applyRemote(k,state,meta){if(!SITES[k]||!state||!state.tracks)return;
   const loc=SITES[k]===SITE?S:peek(k);const st={...cleanOdd(JSON.parse(JSON.stringify(state))),v2:1,v3:1,last:meta&&meta.who?{by:meta.who,at:meta.rev}:loc.last};
+  if(!isFinite(st.start))st.start=isFinite(loc.start)?loc.start:Date.now();if(!isFinite(st.margin))st.margin=10;if(!isFinite(st.loc))st.loc=20;st.present=st.present||[];st.moves=st.moves||[];st.hs=st.hs||[];
   try{localStorage.setItem(SITES[k].key,JSON.stringify(st))}catch(e){}
   if(SITES[k]===SITE){S=st;startInput()}render()},
  syncStatus(kind,msg){const el=$('syncState');el.textContent=msg;el.style.color=kind==='err'?'var(--coral)':kind==='ok'?'var(--acc)':'var(--mute)';
