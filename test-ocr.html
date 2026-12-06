@@ -1,0 +1,12 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>test ocr</title></head><body>
+<canvas id="c" width="1080" height="1000" style="width:540px"></canvas><pre id="out">attente…</pre>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d');x.fillStyle='#f0eff4';x.fillRect(0,0,1080,1000);x.fillStyle='#000';
+const row=(y,id,cl,dt,from,to,t1,t2,loc)=>{x.font='bold 44px sans-serif';x.textAlign='center';x.fillText(id,130,y+90);x.font='26px sans-serif';x.fillText(cl,130,y+130);x.font='40px sans-serif';x.fillText(dt,130,y+180);
+ x.textAlign='left';x.font='40px sans-serif';x.fillText(from,330,y+60);x.fillText('tion',330,y+110);x.fillText('→',650,y+85);x.fillText(to,740,y+85);
+ x.font='40px monospace';x.fillText(t1,275,y+210);x.textAlign='right';x.fillText(t2,1060,y+210);x.textAlign='left';x.fillText('▣ '+loc,280,y+290);x.strokeRect(5,y,1070,320)};
+row(10,'65700','Marcegaglia','07-12','Châtelet-Forma','Racc.Aperam','22:30','00:13 (+1)','6507');
+row(340,'60412','Tata Steel','11-12','Châtelet-Forma','Bressoux','14:30 (+90)','17:03','193-339');
+(async()=>{try{const w=await Tesseract.createWorker('fra');const r=await w.recognize(c);document.getElementById('out').textContent=r.data.text}catch(e){document.getElementById('out').textContent='ERREUR '+e.message}})();
+</script></body></html>
