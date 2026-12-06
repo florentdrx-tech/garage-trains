@@ -135,6 +135,24 @@ pre,.scroll{overflow-x:auto}
   <h2>Arrivées et départs</h2>
   <p class="hint">Importe un fichier Excel ou CSV, ou ajoute les trains à la main. La traction et la longueur des locs sont déduites du numéro : 6 chiffres = électrique, 4 chiffres = diesel.</p>
   <div class="box">
+    <h3 style="margin:0 0 6px">Planning Railcube (départs et arrivées)</h3>
+    <p class="small" style="margin:0 0 8px">Ajoute des captures d’écran de Railcube, ou colle leur texte. Les arrivées sont ajoutées aux trains à garer (la loc est dételée), et chaque départ donne son heure et son côté de sortie à ce qui est garé. Les lignes DA sont ignorées, et un retard (+90) est ajouté à l’heure.</p>
+    <label for="rcImg">Captures d’écran Railcube</label>
+    <input id="rcImg" type="file" accept="image/*" multiple style="padding-top:8px">
+    <label for="rcIn" style="margin-top:10px">ou texte copié</label>
+    <textarea id="rcIn" rows="4" style="width:100%;font:16px/1.4 Inter,sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px" placeholder="65700&#10;Marcegaglia&#10;11-12&#10;Châtelet-Formation → Racc.Aperam&#10;22:40  00:23 (+1)&#10;6507"></textarea>
+    <div class="row"><button class="pri" id="rcRead" type="button">Lire le texte</button></div>
+    <div id="rcMsg" class="small" role="status"></div>
+    <div id="rcOut"></div>
+    <details style="margin-top:8px"><summary>Correspondances de numéros</summary>
+      <p class="small">Un numéro de départ qui correspond à un autre numéro sur les voies, un par ligne.</p>
+      <textarea id="aliasIn" rows="2" style="width:100%;font:16px/1.4 Inter,sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px"></textarea>
+    </details>
+  </div>
+  <h3>Départs enregistrés</h3>
+  <div class="scroll"><table class="stack"><thead><tr><th>Train</th><th>Vers</th><th>Départ</th><th>Loc(s)</th><th>Sur les voies</th><th></th></tr></thead><tbody id="depBody"></tbody></table></div>
+  <h3 style="margin-top:20px">Arrivées</h3>
+  <div class="box">
     <label for="file">Importer un fichier (.xlsx, .xls, .csv)</label>
     <input id="file" type="file" accept=".csv,.xlsx,.xls,.txt" style="padding-top:8px">
     <div class="row"><label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input id="repl" type="checkbox" checked style="width:20px;min-height:20px"> Remplacer la liste actuelle</label></div>
@@ -295,8 +313,15 @@ function evalTrack(t,seq,x,sk){
 let R={snaps:[],res:{},alerts:[],end:0};
 const splitLocs=v=>String(v||'').split(/[,;+\/\s]+/).map(x=>x.trim()).filter(x=>/\d/.test(x));
 /* un train avec machine(s) est scindé : la rame d'un côté, chaque loc garée à part (rejoint sa voie par le côté gauche du plan) */
-function expand(st,sk){const out=[];for(const m of st.moves||[]){const L=m.locs||[];out.push(L.length?{...m,trac:'W'}:{...m});
- L.forEach((l,i)=>{const o=applyKind({id:l,arr:m.arr+6e4*(i+1),dep:m.dep!=null?m.dep-6e5:null,len:0,trac:'E',from:'C',to:'C',parent:m.id},false);if(!/loc/.test(kind(l)||''))o.len=S.loc;out.push(o)})}
+function planDep(ids,client,after,used){const deps=(peek(DEP_SITE).deps||[]).filter(d=>d.on!==false&&d.dep>after&&!used.has(d)).sort((x,y)=>x.dep-y.dep);
+ const al=aliasMap(),I=ids.map(nid);let d=deps.find(d=>I.includes(nid(d.num))||(al[d.num]&&I.includes(nid(al[d.num]))));
+ if(!d&&client){const c=low(client).split(/\s+/)[0];d=deps.find(d=>d.client&&low(d.client).split(/\s+/)[0]===c)}
+ if(d)used.add(d);return d}
+function expand(st,sk){const out=[],used=new Set();for(const m0 of st.moves||[]){const m={...m0};
+ if(m.dep==null&&m.arr!=null){const d=planDep([m.id],m.client,m.arr,used);if(d){m.dep=d.dep;m.to=sideFor(d.dest,sk);m.planNote=`part ${d.num} → ${d.dest} ${fmt(d.dep)}`}}
+ const L=m.locs||[];out.push(L.length?{...m,trac:'W'}:{...m});
+ L.forEach((l,i)=>{const ld=m0.dep==null?(peek(DEP_SITE).deps||[]).filter(d=>d.dep>m.arr&&(d.locs||[]).map(nid).includes(nid(l))).sort((x,y)=>x.dep-y.dep)[0]:null;
+  const o=applyKind({id:l,arr:m.arr+6e4*(i+1),dep:ld?ld.dep:(m.dep!=null?m.dep-6e5:null),len:0,trac:'E',from:'C',to:'C',parent:m.id},false);if(!/loc/.test(kind(l)||''))o.len=S.loc;out.push(o)})}
  out.forEach(o=>{o.site=sk;o.uid=sk+'|'+o.id});return out}
 let G_HS=[];
 const hsOn=(tk,a,b)=>G_HS.filter(h=>h.track===tk&&h.from<(b??Infinity)&&h.to>a);
@@ -304,17 +329,18 @@ const hsOn=(tk,a,b)=>G_HS.filter(h=>h.track===tk&&h.from<(b??Infinity)&&h.to>a);
 const BACKUP={chatelet:'monceau'};
 function peek(k){if(SITES[k]===SITE)return S;try{const v=JSON.parse(localStorage.getItem(SITES[k].key));if(v&&v.tracks)return v}catch(e){}return{tracks:JSON.parse(JSON.stringify(SITES[k].tracks)),present:[],moves:[],hs:[]}}
 function simulate(){
+ const AD=autoDeps();
  const cur=siteId(),ST={};Object.keys(SITES).forEach(k=>ST[k]=peek(k));
  const tr={},where={},ev=[];let MV=[];G_HS=[];
  for(const k in ST){const st=ST[k];
   (st.tracks||[]).forEach(t=>tr[t.id]={t,seq:[],site:k});
   G_HS.push(...(st.hs||[]));
-  (st.present||[]).forEach(p=>{if(!tr[p.track])return;const o={...p,from:p.to,present:true,site:k,uid:k+'|'+p.id};tr[p.track].seq.push(o);where[o.uid]=p.track;if(p.dep!=null)ev.push({t:p.dep,k:0,id:o.uid})});
+  (st.present||[]).forEach(p=>{if(!tr[p.track])return;const a=p.dep==null?AD[k+'|'+p.id]:null;const to=a?(tr[p.track].t.type==='imp'?'C':a.to):p.to;const o={...p,dep:p.dep??(a?a.dep:null),to,from:to,auto:a?a.why:'',present:true,site:k,uid:k+'|'+p.id};tr[p.track].seq.push(o);where[o.uid]=p.track;if(o.dep!=null)ev.push({t:o.dep,k:0,id:o.uid})});
   MV=MV.concat(expand(st,k))}
  MV.forEach(m=>{if(m.arr!=null)ev.push({t:m.arr,k:1,m});if(m.dep!=null)ev.push({t:m.dep,k:0,id:m.uid})});
  ev.sort((a,b)=>a.t-b.t||a.k-b.k);
  const snap=t=>R.snaps.push({t,s:Object.fromEntries(Object.entries(tr).map(([k,v])=>[k,v.seq.slice()]))});
- R={snaps:[],res:{},alerts:[],end:S.start,MV};snap(-Infinity);
+ R={snaps:[],res:{},alerts:[],end:S.start,MV,AD};snap(-Infinity);
  const res=R.res,alert=(sk,msg)=>R.alerts.push({sk,msg});
  MV.forEach(m=>res[m.uid]={track:null,site:null,notes:[],alt:null});
  (S.present||[]).forEach(p=>hsOn(p.track,S.start,p.dep).forEach(h=>alert(cur,`Voie ${p.track} hors service ${fmt(h.from)} → ${fmt(h.to)} alors que ${p.id} y est garé`)));
@@ -391,7 +417,7 @@ function renderProp(){
 function renderSit(){
  const keep=$('pTr').value;$('pTr').innerHTML=S.tracks.map(t=>`<option>${esc(t.id)}</option>`).join('');if(keep&&S.tracks.some(t=>t.id===keep))$('pTr').value=keep;
  $('sitList').innerHTML=S.tracks.map(t=>{const ps=S.present.filter(p=>p.track===t.id);
-  return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:18px 0 6px"><h3 style="margin:0">Voie ${esc(t.id)} <span class="small">· ${ps.length} engin${ps.length>1?'s':''} · ${Math.max(0,Math.round(t.len-used(ps)))} m libres</span></h3><button class="ic" type="button" data-addon="${esc(t.id)}">+ Ajouter sur la ${esc(t.id)}</button></div>`+(ps.length?`<table class="stack"><thead><tr><th>Ordre</th><th>Train</th><th class="num">Long.</th><th>Traction</th><th>Départ</th><th>Sort vers</th><th></th></tr></thead><tbody>${ps.map((p,i)=>`<tr><td>${i+1}${i===0?` <span class="small">(côté ${esc(SIDE.C)})</span>`:''}</td><td><b>${esc(p.id)}</b>${p.note?`<div class="small">${esc(p.note)}</div>`:''}</td><td class="num">${p.len} m</td><td>${TR[p.trac]||''}</td><td><input type="datetime-local" data-dep="${esc(p.id)}" value="${p.dep!=null?dtl(p.dep):''}" aria-label="Départ de ${esc(p.id)}" style="min-width:200px"></td><td>${SIDE[p.to]}</td><td style="white-space:nowrap"><button class="ic" data-up="${esc(p.id)}" aria-label="Vers Charleroi">◂</button> <button class="ic" data-dn="${esc(p.id)}" aria-label="Vers Namur">▸</button> <button class="ic" data-rp="${esc(p.id)}">Retirer</button></td></tr>`).join('')}</tbody></table>`:'<p class="small">Voie libre.</p>')}).join('')}
+  return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:18px 0 6px"><h3 style="margin:0">Voie ${esc(t.id)} <span class="small">· ${ps.length} engin${ps.length>1?'s':''} · ${Math.max(0,Math.round(t.len-used(ps)))} m libres</span></h3><button class="ic" type="button" data-addon="${esc(t.id)}">+ Ajouter sur la ${esc(t.id)}</button></div>`+(ps.length?`<table class="stack"><thead><tr><th>Ordre</th><th>Train</th><th class="num">Long.</th><th>Traction</th><th>Départ</th><th>Sort vers</th><th></th></tr></thead><tbody>${ps.map((p,i)=>`<tr><td>${i+1}${i===0?` <span class="small">(côté ${esc(SIDE.C)})</span>`:''}</td><td><b>${esc(p.id)}</b>${p.note?`<div class="small">${esc(p.note)}</div>`:''}</td><td class="num">${p.len} m</td><td>${TR[p.trac]||''}</td><td><input type="datetime-local" data-dep="${esc(p.id)}" value="${p.dep!=null?dtl(p.dep):''}" aria-label="Départ de ${esc(p.id)}" style="min-width:200px">${p.dep==null&&R.AD&&R.AD[siteId()+'|'+p.id]?`<div class="small">Prévu : ${esc(R.AD[siteId()+'|'+p.id].why)}</div>`:''}</td><td>${SIDE[p.to]}</td><td style="white-space:nowrap"><button class="ic" data-up="${esc(p.id)}" aria-label="Vers Charleroi">◂</button> <button class="ic" data-dn="${esc(p.id)}" aria-label="Vers Namur">▸</button> <button class="ic" data-rp="${esc(p.id)}">Retirer</button></td></tr>`).join('')}</tbody></table>`:'<p class="small">Voie libre.</p>')}).join('')}
 function renderMov(){
  const ms=[...S.moves].sort((a,b)=>(a.arr??0)-(b.arr??0));
  $('movBody').innerHTML=ms.length?ms.map(m=>`<tr><td><b>${esc(m.id)}</b></td><td class="t">${fmt(m.arr)}</td><td class="t">${fmt(m.dep)}</td><td class="num">${m.len} m</td><td>${m.locs?.length?'Rame sans loc':TR[m.trac]}</td><td>${SIDE[m.from]} → ${SIDE[m.to]}</td><td><input data-locs="${esc(m.id)}" value="${esc((m.locs||[]).join(', '))}" placeholder="aucune" aria-label="Machines de ${esc(m.id)}" style="min-width:120px"></td><td><button class="ic" data-rm="${esc(m.id)}">Retirer</button></td></tr>`).join(''):'<tr><td colspan="8" class="small">Aucun train.</td></tr>'}
@@ -416,7 +442,7 @@ function siteTexts(){
  $('thElen').textContent=`Électrifiée sur (m, côté ${SIDE.C})`;
  $('site').innerHTML=Object.entries(SITES).map(([k,v])=>`<option value="${k}"${v===SITE?' selected':''}>${esc(v.name)}</option>`).join('');
  document.title='Garage des trains – '+SITE.name}
-function render(){siteTexts();simulate();setSlider();draw();renderProp();renderSit();renderMov();renderTr();if(typeof renderShare==='function')renderShare()}
+function render(){siteTexts();simulate();setSlider();draw();renderProp();renderSit();renderMov();renderTr();if(typeof renderShare==='function')renderShare();if(typeof renderDeps==='function')renderDeps()}
 function all(){save();render()}
 
 /* ---------- événements ---------- */
@@ -533,7 +559,7 @@ function parseTrackText(orig,n,site,state){
  const ents=[],notes=[];
  n=stripPar(n,notes,orig);
  const tk=[];
- scan(/(\d+)?\s*(?:hgs?|wagons?|wgs?)\b/g,n,'hg',tk);
+ scan(/(?:(\d+)\s*)?(?<![a-z])(?:hgs?|wagons?|wgs?)\b/g,n,'hg',tk);
  scan(/\b\d{4,6}\b/g,n,'num',tk);
  scan(/\b(?:vectron|hle|(?:loc|machine)\s+electrique)\b/g,n,'hle',tk);
  scan(/\b(?:hld|(?:loc|machine)\s+diesel|diesel)\b/g,n,'hld',tk);
@@ -573,7 +599,7 @@ function parseTrackText(orig,n,site,state){
  return ents}
 function parseMsg(raw){
  const TS=trackSites(),P={tracks:{},rem:[],ign:[],site:null,update:/\bupdate\b|\bmise a jour\b/.test(low(raw))};
- const lines=raw.replace(/\r/g,'').split('\n').flatMap(l=>l.split(/(?<=\.)\s+(?=\S)/)).map(l=>l.trim()).filter(Boolean);
+ const lines=raw.replace(/\r/g,'').split('\n').map(l=>l.trim()).filter(Boolean).reduce((a,l)=>{const p=a[a.length-1];if(p&&/(\bet|\+|,|\bwagons?|\bhgs?|\bde|\bdu|\bpour|\bcote|\bcôté|-)$/i.test(p)&&!/^\d{3}\b/.test(l))a[a.length-1]=p+' '+l;else a.push(l);return a},[]).flatMap(l=>l.split(/(?<=\.)\s+(?=\S)/));
  let ctx=null,ext=false;const state={pending:null,ign:P.ign};
  const ids=n=>(n.match(/\b\d{4,6}\b/g)||[]);
  for(const line of lines){const n=low(line);
@@ -634,6 +660,105 @@ function applyParsed(){const P=PARSED;if(!P)return;const ST={},get=k=>ST[k]||(ST
 $('tmRead').addEventListener('click',()=>{const t=$('tmIn').value.trim();$('tmMsg').textContent='';if(!t){$('tmIn').focus();return}PARSED=parseMsg(t);renderParsed()});
 $('tmOut').addEventListener('change',e=>{const d=e.target.dataset;if(!PARSED)return;if(d.tmOn)PARSED.tracks[d.tmOn].on=e.target.checked;if(d.tmKeep)PARSED.tracks[d.tmKeep].keep=e.target.checked;if(d.tmRem!=null)PARSED.rem[+d.tmRem].on=e.target.checked});
 $('tmOut').addEventListener('click',e=>{if(e.target.id==='tmApply')applyParsed();if(e.target.id==='tmCancel'){PARSED=null;renderParsed()}});
+
+/* ---------- départs prévus (planning Railcube) ---------- */
+/* Les départs sont gardés avec la situation de Châtelet (deps) et reliés à ce qui est garé, sur les deux gares :
+   même numéro (ou numéro correspondant, ex. 65711 → 48525), sinon rame du même client, et les locs prévues.
+   Une heure de départ encodée à la main sur un engin passe toujours avant. Les lignes « DA » sont ignorées. */
+const DEP_SITE='chatelet';
+const DEF_ALIAS='65711 = 48525';
+const sideFor=(dest,site)=>site==='monceau'?'N':/dry\s*port|charleroi|aperam/i.test(dest||'')?'C':'N';
+function aliasMap(){const st=peek(DEP_SITE),m={};String(st.alias??DEF_ALIAS).split(/\n|;/).forEach(l=>{const x=l.match(/(\d{4,6})\s*[=→>:\-]+\s*(\S+)/);if(x)m[x[1]]=x[2]});return m}
+const nid=s=>String(s||'').replace(/[\s\-]/g,'');
+/* calcule, pour chaque engin garé sans heure manuelle, son départ d'après le planning */
+function autoDeps(){
+ const deps=(peek(DEP_SITE).deps||[]).filter(d=>d.on!==false&&d.dep>Date.now()-6*36e5).sort((a,b)=>a.dep-b.dep);
+ const al=aliasMap(),out={},items=[];
+ for(const k in SITES)(peek(k).present||[]).forEach(p=>items.push({k,p,uid:k+'|'+p.id}));
+ const taken=new Set(),give=(it,d,why)=>{taken.add(it.uid);out[it.uid]={dep:d.dep,to:sideFor(d.dest,it.k),why:`${d.num}${d.client?' '+d.client:''} → ${d.dest||'?'} ${fmt(d.dep)}${why?' ('+why+')':''}`}};
+ for(const d of deps){const ids=[d.num,al[d.num]].filter(Boolean).map(nid);let found=false;
+  items.forEach(it=>{if(taken.has(it.uid))return;const base=nid(it.p.id.replace(/\s*\(\d+\)$/,''));if(ids.includes(base)){give(it,d,al[d.num]&&base===nid(al[d.num])?'= '+al[d.num]:'');found=true}});
+  if(!found&&d.client){const c=low(d.client).split(/\s+/)[0];const it=items.find(it=>!taken.has(it.uid)&&it.p.trac==='W'&&!/^\d{5}/.test(it.p.id)&&low(it.p.id).includes(c));if(it){give(it,d,'rame '+d.client);found=true}}
+  (d.locs||[]).forEach(l=>{const it=items.find(it=>!taken.has(it.uid)&&nid(it.p.id.replace(/\s*\(\d+\)$/,''))===nid(l));if(it)give(it,d,'loc prévue')});
+  d._found=found}
+ return out}
+/* lecture du texte (copié ou lu sur une capture d'écran) */
+/* lecture du texte Railcube (copié, ou lu sur une capture) : départs (Châtelet → …) et arrivées (… → Châtelet) */
+function parseRailcube(raw){
+ const lines=raw.replace(/\r/g,'').split('\n').map(l=>l.replace(/[Øø]/g,'0').trim()).filter(Boolean);
+ const recs=[];let cur=null;
+ for(const l of lines){if(/^\d{5}\b/.test(l)||/^DA\b/i.test(l)){cur={raw:[l],da:/^DA\b/i.test(l)};recs.push(cur)}else if(cur)cur.raw.push(l)}
+ const now=new Date(),year=now.getFullYear(),mon=now.getMonth();
+ const FORMA=/ch\S{0,2}telet|telet-?\s*forma|forma(tion)?\b|^tion$/i;
+ return recs.filter(r=>!r.da).map(r=>{
+  const num=r.raw[0].match(/^\d{5}/)[0];r.raw[0]=r.raw[0].slice(5);
+  let txt=r.raw.join('\n');
+  const dm=txt.match(/\b(\d{2})-(\d{2})\b/);
+  const tm=[...txt.matchAll(/\b(\d{2})\s*:\s*(\d{2})\b(?:\s*\(\s*\+\s*(\d+)\s*\))?/g)];
+  if(!dm||!tm.length)return null;
+  let y=year;const m=+dm[2]-1;if(m<mon-6)y++;if(m>mon+6)y--;
+  const delay=tm[0][3]?+tm[0][3]:0;
+  const t0=new Date(y,m,+dm[1],+tm[0][1],+tm[0][2]).getTime();
+  let t1=tm[1]?new Date(y,m,+dm[1],+tm[1][1],+tm[1][2]).getTime():null;if(t1!=null){if(tm[1][3])t1+=+tm[1][3]*864e5;else if(t1<t0)t1+=864e5}
+  const lastT=tm[tm.length-1];const tail=txt.slice(lastT.index+lastT[0].length).replace(/\([^)]*\)/g,' ');
+  const locs=[...tail.matchAll(/\b(\d{3}\s*-\s*\d{3}|\d{6}|\d{4})\b/g)].map(x=>nid(x[1]));
+  // client : la ligne juste avant la date
+  const dIdx=r.raw.findIndex(l=>/\b\d{2}-\d{2}\b/.test(l));let client='';
+  if(dIdx>0){let c=r.raw[dIdx-1].replace(/\b\d{2}-\d{2}\b/,'').replace(/\s+[A-Za-z]$/,'').trim();if(c.replace(/[^a-z]/gi,'').length<3&&dIdx>1)c=(r.raw[dIdx-2]+' '+c).trim();if(/[a-z]{3}/i.test(c)&&!FORMA.test(c)&&!/[|→]/.test(c))client=c}
+  else if(dIdx===0){const c=r.raw[0].replace(/\b\d{2}-\d{2}\b.*/,'').trim();if(/[a-z]{3}/i.test(c)&&!FORMA.test(c))client=c}
+  // texte de l'itinéraire : on retire numéro, client, date, heures, locs
+  let route=txt.slice(0,tm[0].index);
+  if(dIdx>0){const head=r.raw[0],after=r.raw.slice(dIdx+1).join('\n');const cut=after.search(/\b\d{2}\s*:\s*\d{2}\b/);route=head+'\n'+(cut>=0?after.slice(0,cut):after)}
+  route=route.replace(/\b\d{2}-\d{2}\b/g,' ');if(client&&dIdx<=0)route=route.replace(client,' ');
+  const segs=route.split(/\n|\||→|->|>/).map(x=>x.replace(/["“”'`]/g,'').trim()).filter(Boolean);
+  let fIdx=-1,place=[],pIdx=-1;
+  segs.forEach((sg,i)=>{if(FORMA.test(sg)){if(fIdx<0)fIdx=i;return}
+   const letters=sg.replace(/[^a-zà-ÿ]/gi,'');if(/^(tion|lon|ion|na)$/i.test(letters))return;
+   if(/^[a-zà-ÿ]+$/.test(sg)&&place.length&&/[a-z]$/i.test(place[place.length-1])&&i===place._last+1){place[place.length-1]+=sg;place._last=i;return}
+   if(letters.length<3||/^(tion|lon|ion|na)$/i.test(letters))return;
+   if(pIdx<0)pIdx=i;place.push(sg);place._last=i});
+  const where=place.join(' ').replace(/\s+/g,' ').trim();
+  const kind=(fIdx>=0&&pIdx>=0&&pIdx<fIdx)?'arr':'dep';
+  const at=kind==='dep'?t0+delay*6e4:(t1!=null?t1:t0)+delay*6e4;
+  return{kind,num,client,dest:where,dep:at,locs,on:true}}).filter(Boolean)}
+let DEPDRAFT=null;
+function renderDepDraft(){const box=$('rcOut');if(!DEPDRAFT){box.innerHTML='';return}
+ if(!DEPDRAFT.length){box.innerHTML='<p class="warn">Aucun départ reconnu. Essaie une capture plus nette, ou ajoute la ligne à la main.</p>'+rcAddRow();return}
+ box.innerHTML=`<p class="small">Vérifie et corrige si besoin, puis enregistre.</p><div class="scroll"><table class="stack"><thead><tr><th></th><th>Type</th><th>Train</th><th>Client</th><th>De / vers</th><th>Heure à Châtelet</th><th>Loc(s)</th></tr></thead><tbody>${DEPDRAFT.map((d,i)=>`<tr>
+  <td><input type="checkbox" data-rc="${i}" data-f="on" ${d.on?'checked':''} aria-label="Garder" style="width:20px;min-height:20px"></td>
+  <td><select data-rc="${i}" data-f="kind" style="min-width:110px"><option value="dep"${d.kind!=='arr'?' selected':''}>Départ</option><option value="arr"${d.kind==='arr'?' selected':''}>Arrivée</option></select></td>
+  <td><input data-rc="${i}" data-f="num" value="${esc(d.num)}" style="min-width:80px"></td>
+  <td><input data-rc="${i}" data-f="client" value="${esc(d.client)}" style="min-width:110px"></td>
+  <td><input data-rc="${i}" data-f="dest" value="${esc(d.dest)}" style="min-width:130px"></td>
+  <td><input type="datetime-local" data-rc="${i}" data-f="dep" value="${d.dep?dtl(d.dep):''}" style="min-width:190px"></td>
+  <td><input data-rc="${i}" data-f="locs" value="${esc((d.locs||[]).join(', '))}" style="min-width:100px"></td></tr>`).join('')}</tbody></table></div>`+rcAddRow()}
+const rcAddRow=()=>`<div class="row"><button id="rcPlus" type="button">+ Ajouter une ligne</button><button class="pri" id="rcSave" type="button">Enregistrer les départs</button><button id="rcCancel" type="button">Annuler</button></div>`;
+function renderDeps(){const st=peek(DEP_SITE),deps=(st.deps||[]).filter(d=>d.dep>Date.now()-6*36e5).sort((a,b)=>a.dep-b.dep);autoDeps();
+ $('depBody').innerHTML=deps.length?deps.map(d=>`<tr><td><b>${esc(d.num)}</b><div class="small">${esc(d.client||'')}</div></td><td>${esc(d.dest||'')} <span class="small">(côté ${esc(SITES.chatelet.sides[sideFor(d.dest,'chatelet')])})</span></td><td class="t">${fmt(d.dep)}</td><td>${esc((d.locs||[]).join(', '))}</td><td>${d._found?'<span class="pill ok">sur les voies</span>':'<span class="small">pas encore sur les voies</span>'}</td><td><button class="ic" data-deprm="${esc(d.num+'|'+d.dep)}">Retirer</button></td></tr>`).join(''):'<tr><td colspan="6" class="small">Aucun départ prévu.</td></tr>';
+ if(document.activeElement!==$('aliasIn'))$('aliasIn').value=st.alias??DEF_ALIAS}
+function saveDepsTo(fn){const k=DEP_SITE;if(SITES[k]===SITE){fn(S);all()}else{const st=peek(k);fn(st);try{localStorage.setItem(SITES[k].key,JSON.stringify(st))}catch(e){}window.FaisceauApp?.onLocalChange?.(k);all()}}
+$('rcRead').addEventListener('click',()=>{const t=$('rcIn').value.trim();if(!t){$('rcIn').focus();return}DEPDRAFT=parseRailcube(t);renderDepDraft()});
+$('rcImg').addEventListener('change',async e=>{const files=[...e.target.files];if(!files.length)return;const msg=$('rcMsg');
+ try{msg.textContent='Chargement du lecteur de texte… (la première fois, quelques secondes)';
+  if(!window.Tesseract)await new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=()=>ko(new Error('lecteur indisponible hors ligne'));document.head.appendChild(s)});
+  const w=await Tesseract.createWorker('fra');let all='';
+  for(let i=0;i<files.length;i++){msg.textContent=`Lecture de la capture ${i+1} sur ${files.length}…`;const r=await w.recognize(files[i]);all+='\n'+r.data.text}
+  await w.terminate();$('rcIn').value=all.trim();DEPDRAFT=parseRailcube(all);msg.textContent=`${DEPDRAFT.length} départ(s) lu(s). Vérifie-les avant d’enregistrer.`;renderDepDraft()}
+ catch(err){msg.textContent='Lecture impossible : '+err.message+'. Tu peux copier le texte de la capture (outil « Extraire le texte » du téléphone) et le coller ci-dessous.'}
+ e.target.value=''});
+$('rcOut').addEventListener('change',e=>{const d=e.target.dataset;if(d.rc==null||!DEPDRAFT)return;const r=DEPDRAFT[+d.rc],v=e.target.value;
+ if(d.f==='on')r.on=e.target.checked;else if(d.f==='dep')r.dep=v?new Date(v).getTime():null;else if(d.f==='locs')r.locs=v.split(/[,;\s]+/).map(nid).filter(Boolean);else r[d.f]=v.trim()});
+$('rcOut').addEventListener('click',e=>{const id=e.target.id;
+ if(id==='rcPlus'){(DEPDRAFT=DEPDRAFT||[]).push({kind:'dep',num:'',client:'',dest:'',dep:null,locs:[],on:true});renderDepDraft()}
+ if(id==='rcCancel'){DEPDRAFT=null;renderDepDraft()}
+ if(id==='rcSave'){const ok=DEPDRAFT.filter(d=>d.on&&/^\d{5}$/.test(d.num)&&d.dep);const D=ok.filter(d=>d.kind!=='arr'),A=ok.filter(d=>d.kind==='arr');
+  saveDepsTo(st=>{const same=(x,d)=>x.num===d.num&&Math.abs(x.dep-d.dep)<12*36e5;
+   st.deps=[...(st.deps||[]).filter(x=>x.dep>Date.now()-864e5&&!D.some(d=>same(x,d))),...D.map(({_found,kind,...d})=>d)];
+   A.forEach(a=>{st.moves=(st.moves||[]).filter(m=>!(m.id===a.num&&Math.abs((m.arr||0)-a.dep)<12*36e5));
+    st.moves.push({id:a.num,arr:a.dep,dep:null,len:400,est:true,trac:'W',from:sideFor(a.dest,DEP_SITE),to:'C',locs:a.locs,src:'railcube',client:a.client,origin:a.dest})})});
+  $('rcMsg').textContent=`${D.length} départ(s) et ${A.length} arrivée(s) enregistré(s).`+(DEPDRAFT.length>ok.length?` ${DEPDRAFT.length-ok.length} ligne(s) incomplète(s) ou décochée(s) ignorée(s).`:'');DEPDRAFT=null;$('rcIn').value='';renderDepDraft()}});
+$('depBody').addEventListener('click',e=>{const k=e.target.dataset?.deprm;if(!k)return;const[num,dep]=k.split('|');saveDepsTo(st=>{st.deps=(st.deps||[]).filter(d=>!(d.num===num&&String(d.dep)===dep))})});
+$('aliasIn').addEventListener('change',e=>saveDepsTo(st=>{st.alias=e.target.value}));
 
 /* ---------- pont avec la synchronisation (sync.js) ---------- */
 window.FaisceauApp=Object.assign(window.FaisceauApp||{},{
