@@ -272,7 +272,7 @@ function load(){try{S=JSON.parse(localStorage.getItem(SITE.key))}catch(e){S=null
  if(!S||!S.tracks)S={tracks:DEF_T(),present:[],moves:[],margin:10,loc:20,start:Date.now()};
  if(!S.v2){const d=DEF_T();S.tracks.forEach(t=>{if(t.pref==null)t.pref=(d.find(x=>x.id===t.id)||{}).pref||(t.prefE?'E':'');delete t.prefE});S.v2=1}
  cleanOdd(S);
- if(!S.v4){if(S.alias!=null&&!/\b60710\b/.test(S.alias))S.alias=S.alias.trim()+'\n60710 = 48526';S.v4=1}
+ if(!S.v5){if(S.alias!=null){S.alias=S.alias.split('\n').filter(l=>!/^\s*60710\s*=\s*48526\s*$/.test(l)).join('\n').trim();if(!/^\s*60711\s*=/m.test(S.alias))S.alias+='\n60711 = 48526';if(!/^\s*48525\s*=/m.test(S.alias))S.alias+='\n48525 = 60710';S.alias=S.alias.trim()}S.v4=S.v5=1}
  if(!S.v3){const old={'320':600,'353':650,'354':650,'362':400};S.tracks.forEach(t=>{const d=SITE.tracks.find(x=>x.id===t.id);if(d&&siteId()==='chatelet'&&old[t.id]===t.len){t.len=d.len;t.fx=d.fx;if(t.elec==='oui')t.elen=d.len}});S.v3=1}}
 function save(){try{localStorage.setItem(SITE.key,JSON.stringify(S))}catch(e){}try{window.FaisceauApp?.onLocalChange?.(siteId())}catch(e){}}
 const opens=t=>t.type==='imp'?{C:true,N:false}:{C:true,N:true};
@@ -357,7 +357,7 @@ function simulate(){
  (S.present||[]).forEach(p=>hsOn(p.track,S.start,p.dep).forEach(h=>alert(cur,`Voie ${p.track} hors service ${fmt(h.from)} → ${fmt(h.to)} alors que ${p.id} y est garé`)));
  for(const e of ev){
   if(e.k===0){const k=where[e.id];if(!k)continue;const seq=tr[k].seq,i=seq.findIndex(a=>a.uid===e.id);if(i<0)continue;
-   const b=blockers(seq,i);const a=seq[i],sd=SITES[tr[k].site].sides;
+   const b=blockers(seq,i).filter(x=>Math.abs((x.dep??Infinity)-e.t)>6e4);const a=seq[i],sd=SITES[tr[k].site].sides;  // ce qui part en même temps (la loc du train) ne bloque pas
    if(tr[k].t.type==='imp'&&a.to==='N')res[e.id]?.notes.push(`voie en impasse côté ${sd.N}`);
    if(b.length){alert(tr[k].site,`${a.id} bloqué par ${b.map(x=>x.id).join(', ')} à ${fmt(e.t)} sur la voie ${k}`);if(res[e.id])res[e.id].notes.push('Sortie bloquée par '+b.map(x=>x.id).join(', ')+' : manœuvre nécessaire');a.blocked=true}
    seq.splice(i,1);delete where[e.id]}
@@ -678,7 +678,7 @@ $('tmOut').addEventListener('click',e=>{if(e.target.id==='tmApply')applyParsed()
    même numéro (ou numéro correspondant, ex. 65711 → 48525), sinon rame du même client, et les locs prévues.
    Une heure de départ encodée à la main sur un engin passe toujours avant. Les lignes « DA » sont ignorées. */
 const DEP_SITE='chatelet';
-const DEF_ALIAS='65711 = 48525\n60710 = 48526';
+const DEF_ALIAS='65711 = 48525\n60711 = 48526\n48525 = 60710';
 const sideFor=(dest,site)=>site==='monceau'?'N':/dry\s*port|charleroi|aperam/i.test(dest||'')?'C':'N';
 function aliasMap(){const st=peek(DEP_SITE),m={};String(st.alias??DEF_ALIAS).split(/\n|;/).forEach(l=>{const x=l.match(/(\d{4,6})\s*[=→>:\-]+\s*(\S+)/);if(x)m[x[1]]=x[2]});return m}
 const nid=s=>String(s||'').replace(/[\s\-]/g,'');
