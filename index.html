@@ -122,6 +122,7 @@ pre,.scroll{overflow-x:auto}
 <div class="pane on" id="prop">
   <h2>Propositions de garage</h2>
   <p class="hint">Calculé train par train dans l'ordre chronologique, à partir de la situation actuelle. Une alerte signale qu'il faudra manœuvrer.</p>
+  <p class="small" id="pastNote"></p>
   <div class="scroll"><table class="stack"><thead><tr><th>Train</th><th>Arrivée</th><th>Départ</th><th class="num">Long.</th><th>Voie proposée</th><th>Remarques</th></tr></thead><tbody id="propBody"></tbody></table></div>
 </div>
 
@@ -389,10 +390,12 @@ function simulate(){
   (st.present||[]).forEach(p=>{if(!tr[p.track])return;const a=p.dep==null?AD[k+'|'+p.id]:null;const to=a?(tr[p.track].t.type==='imp'?'C':a.to):p.to;const o={...p,dep:p.dep??(a?a.dep:null),to,from:to,auto:a?a.why:'',present:true,site:k,uid:k+'|p|'+p.id};tr[p.track].seq.push(o);where[o.uid]=p.track;if(o.dep!=null&&o.dep<S.start-5*6e4){overdue.push([k,`${p.id} : départ prévu ${fmt(o.dep)} dépassé, toujours sur la voie ${p.track}`]);o.dep=null}
    if(o.dep!=null)ev.push({t:o.dep,k:0,id:o.uid})});
   MV=MV.concat(expand(st,k))}
+ /* une arrivée déjà passée est censée être dans la situation actuelle : on ne la replace plus sur les voies */
+ const PAST=MV.filter(m=>m.arr!=null&&m.arr<S.start-15*6e4);MV=MV.filter(m=>!PAST.includes(m));
  MV.forEach(m=>{if(m.arr!=null)ev.push({t:m.arr,k:1,m});if(m.dep!=null)ev.push({t:m.dep,k:0,id:m.uid})});
  ev.sort((a,b)=>a.t-b.t||a.k-b.k);
  const snap=t=>R.snaps.push({t,s:Object.fromEntries(Object.entries(tr).map(([k,v])=>[k,v.seq.slice()]))});
- R={snaps:[],res:{},alerts:[],end:S.start,MV,AD};snap(-Infinity);
+ R={snaps:[],res:{},alerts:[],end:S.start,MV,AD,PAST};snap(-Infinity);
  const res=R.res,alert=(sk,msg)=>R.alerts.push({sk,msg});
  overdue.forEach(([k,m])=>alert(k,m));  // la situation actuelle fait foi : un engin dont l'heure de départ est passée reste sur le plan
  MV.forEach(m=>res[m.uid]={track:null,site:null,notes:[],alt:null});
@@ -465,6 +468,8 @@ setInterval(()=>{if(document.visibilityState==='visible'&&Math.abs(viewT-S.start
 function renderProp(){
  const cur=siteId();
  const ms=(R.MV||[]).filter(m=>m.site===cur||R.res[m.uid]?.site===cur).sort((a,b)=>(a.arr??0)-(b.arr??0));
+ const np=(R.PAST||[]).filter(m=>m.site===cur&&!m.parent&&!m.lightOf).length;
+ $('pastNote').textContent=np?`${np} arrivée(s) déjà passée(s) ne sont plus placées : encode-les dans la situation actuelle si elles sont sur les voies.`:'';
  let lastDay=null;
  $('propBody').innerHTML=ms.length?ms.map(m=>{const dk=m.arr!=null?new Date(m.arr).toDateString():'';const head=dk!==lastDay?`<tr class="dayrow"><td colspan="6" data-l="">${m.arr!=null?esc(dayTitle(m.arr)):'Sans date'}</td></tr>`:'';lastDay=dk;const r0_=R.res[m.uid]||{notes:[]},r={...r0_,notes:[...new Set(r0_.notes)]},other=r.site&&r.site!==m.site,sd=SITES[r.site||cur].sides;
   const where=r.track?`<span class="pill ${r.notes.some(n=>/manœuvre/.test(n))?'ko':other?'':'ok'}">${other||r.site!==cur?esc(SITES[r.site].name)+' ':''}Voie ${esc(r.track)}</span>`:'<span class="pill ko">Aucune</span>';
