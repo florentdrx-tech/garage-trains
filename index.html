@@ -382,17 +382,19 @@ function peek(k){if(SITES[k]===SITE)return S;try{const v=JSON.parse(localStorage
 function simulate(){
  const AD=autoDeps();
  const cur=siteId(),ST={};Object.keys(SITES).forEach(k=>ST[k]=peek(k));
- const tr={},where={},ev=[];let MV=[];G_HS=[];
+ const tr={},where={},ev=[],overdue=[];let MV=[];G_HS=[];
  for(const k in ST){const st=ST[k];
   (st.tracks||[]).forEach(t=>tr[t.id]={t,seq:[],site:k});
   G_HS.push(...(st.hs||[]));
-  (st.present||[]).forEach(p=>{if(!tr[p.track])return;const a=p.dep==null?AD[k+'|'+p.id]:null;const to=a?(tr[p.track].t.type==='imp'?'C':a.to):p.to;const o={...p,dep:p.dep??(a?a.dep:null),to,from:to,auto:a?a.why:'',present:true,site:k,uid:k+'|p|'+p.id};tr[p.track].seq.push(o);where[o.uid]=p.track;if(o.dep!=null)ev.push({t:o.dep,k:0,id:o.uid})});
+  (st.present||[]).forEach(p=>{if(!tr[p.track])return;const a=p.dep==null?AD[k+'|'+p.id]:null;const to=a?(tr[p.track].t.type==='imp'?'C':a.to):p.to;const o={...p,dep:p.dep??(a?a.dep:null),to,from:to,auto:a?a.why:'',present:true,site:k,uid:k+'|p|'+p.id};tr[p.track].seq.push(o);where[o.uid]=p.track;if(o.dep!=null&&o.dep<S.start-5*6e4){overdue.push([k,`${p.id} : départ prévu ${fmt(o.dep)} dépassé, toujours sur la voie ${p.track}`]);o.dep=null}
+   if(o.dep!=null)ev.push({t:o.dep,k:0,id:o.uid})});
   MV=MV.concat(expand(st,k))}
  MV.forEach(m=>{if(m.arr!=null)ev.push({t:m.arr,k:1,m});if(m.dep!=null)ev.push({t:m.dep,k:0,id:m.uid})});
  ev.sort((a,b)=>a.t-b.t||a.k-b.k);
  const snap=t=>R.snaps.push({t,s:Object.fromEntries(Object.entries(tr).map(([k,v])=>[k,v.seq.slice()]))});
  R={snaps:[],res:{},alerts:[],end:S.start,MV,AD};snap(-Infinity);
  const res=R.res,alert=(sk,msg)=>R.alerts.push({sk,msg});
+ overdue.forEach(([k,m])=>alert(k,m));  // la situation actuelle fait foi : un engin dont l'heure de départ est passée reste sur le plan
  MV.forEach(m=>res[m.uid]={track:null,site:null,notes:[],alt:null});
  (S.present||[]).forEach(p=>hsOn(p.track,S.start,p.dep).forEach(h=>alert(cur,`Voie ${p.track} hors service ${fmt(h.from)} → ${fmt(h.to)} alors que ${p.id} y est garé`)));
  for(const e of ev){
@@ -734,7 +736,7 @@ function aliasMap(){const st=peek(DEP_SITE),m={};String(st.alias??DEF_ALIAS).spl
 const nid=s=>String(s||'').replace(/[\s\-]/g,'');
 /* calcule, pour chaque engin garé sans heure manuelle, son départ d'après le planning */
 function autoDeps(){
- const deps=(peek(DEP_SITE).deps||[]).filter(d=>d.on!==false&&d.dep>Date.now()-6*36e5).sort((a,b)=>a.dep-b.dep);
+ const deps=(peek(DEP_SITE).deps||[]).filter(d=>d.on!==false&&d.dep>=S.start-5*6e4).sort((a,b)=>a.dep-b.dep);  // ce qui est garé maintenant ne peut prendre qu'un départ à venir
  const al=aliasMap(),out={},items=[];
  for(const k in SITES)(peek(k).present||[]).forEach(p=>items.push({k,p,uid:k+'|'+p.id}));
  const taken=new Set(),give=(it,d,why)=>{taken.add(it.uid);out[it.uid]={dep:d.dep,to:sideFor(d.dest,it.k),why:`${d.num}${d.client?' '+d.client:''} → ${d.dest||'?'} ${fmt(d.dep)}${why?' ('+why+')':''}`}};
