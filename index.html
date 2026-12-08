@@ -299,6 +299,7 @@ function load(){try{S=JSON.parse(localStorage.getItem(SITE.key))}catch(e){S=null
  if(!S.v5){if(S.alias!=null){S.alias=S.alias.split('\n').filter(l=>!/^\s*60710\s*=\s*48526\s*$/.test(l)).join('\n').trim();if(!/^\s*60711\s*=/m.test(S.alias))S.alias+='\n60711 = 48526';if(!/^\s*48525\s*=/m.test(S.alias))S.alias+='\n48525 = 60710';S.alias=S.alias.trim()}S.v4=S.v5=1}
  if(!S.v7){if(S.alias!=null){S.alias=S.alias.split('\n').filter(l=>!/^\s*48525\s*=\s*60710\s*$/.test(l)).join('\n').trim();if(!/^\s*65700\s*=/m.test(S.alias))S.alias=(S.alias+'\n65700 = 65710').trim()}S.v7=1}
  if(!S.v8){if(S.alias!=null){S.alias=S.alias.split('\n').filter(l=>!/^\s*(65711\s*=\s*48525|65700\s*=\s*65710)\s*$/.test(l)).join('\n').trim();if(!/^\s*65700\s*=/m.test(S.alias))S.alias=(S.alias+'\n65700 = 60710').trim()}S.v8=1}
+ if(!S.v9){S.present=(S.present||[]).filter(p=>!isLoc(p));S.v9=1}
  if(!S.v6){if(S.alias!=null&&!/^\s*60412\s*=/m.test(S.alias))S.alias=(S.alias.trim()+'\n60412 = 60700').trim();S.v6=1}
  if(!S.v3){const old={'320':600,'353':650,'354':650,'362':400};S.tracks.forEach(t=>{const d=SITE.tracks.find(x=>x.id===t.id);if(d&&siteId()==='chatelet'&&old[t.id]===t.len){t.len=d.len;t.fx=d.fx;if(t.elec==='oui')t.elen=d.len}});S.v3=1}}
 function save(){try{localStorage.setItem(SITE.key,JSON.stringify(S))}catch(e){}try{window.FaisceauApp?.onLocalChange?.(siteId())}catch(e){}}
@@ -387,7 +388,8 @@ function simulate(){
  for(const k in ST){const st=ST[k];
   (st.tracks||[]).forEach(t=>tr[t.id]={t,seq:[],site:k});
   G_HS.push(...(st.hs||[]));
-  (st.present||[]).forEach(p=>{if(!tr[p.track])return;const a=p.dep==null?AD[k+'|'+p.id]:null;const to=a?(tr[p.track].t.type==='imp'?'C':a.to):p.to;const o={...p,dep:p.dep??(a?a.dep:null),to,from:to,auto:a?a.why:'',present:true,site:k,uid:k+'|p|'+p.id};tr[p.track].seq.push(o);where[o.uid]=p.track;if(o.dep!=null&&o.dep<S.start-5*6e4){overdue.push([k,`${p.id} : départ prévu ${fmt(o.dep)} dépassé, toujours sur la voie ${p.track}`]);o.dep=null}
+  (st.present||[]).forEach(p=>{if(!tr[p.track]||isLoc(p))return;  // les machines de la situation ne sont pas prises en compte
+  const a=p.dep==null?AD[k+'|'+p.id]:null;const to=a?(tr[p.track].t.type==='imp'?'C':a.to):p.to;const o={...p,dep:p.dep??(a?a.dep:null),to,from:to,auto:a?a.why:'',present:true,site:k,uid:k+'|p|'+p.id};tr[p.track].seq.push(o);where[o.uid]=p.track;if(o.dep!=null&&o.dep<S.start-5*6e4){overdue.push([k,`${p.id} : départ prévu ${fmt(o.dep)} dépassé, toujours sur la voie ${p.track}`]);o.dep=null}
    if(o.dep!=null)ev.push({t:o.dep,k:0,id:o.uid})});
   MV=MV.concat(expand(st,k))}
  /* une arrivée déjà passée est censée être dans la situation actuelle : on ne la replace plus sur les voies */
@@ -481,7 +483,7 @@ function renderProp(){
  $('alerts').innerHTML=al.slice(0,6).map(a=>`<div class="alert">${esc(a)}</div>`).join('')+(al.length>6?`<div class="alert">+ ${al.length-6} autres alertes</div>`:'')}
 function renderSit(){
  const keep=$('pTr').value;$('pTr').innerHTML=S.tracks.map(t=>`<option>${esc(t.id)}</option>`).join('');if(keep&&S.tracks.some(t=>t.id===keep))$('pTr').value=keep;
- $('sitList').innerHTML=S.tracks.map(t=>{const ps=S.present.filter(p=>p.track===t.id);
+ $('sitList').innerHTML=S.tracks.map(t=>{const ps=S.present.filter(p=>p.track===t.id&&!isLoc(p));
   return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:18px 0 6px"><h3 style="margin:0">Voie ${esc(t.id)} <span class="small">· ${ps.length} engin${ps.length>1?'s':''} · ${Math.max(0,Math.round(t.len-used(ps)))} m libres</span></h3><button class="ic" type="button" data-addon="${esc(t.id)}">+ Ajouter sur la ${esc(t.id)}</button></div>`+(ps.length?`<table class="stack"><thead><tr><th>Ordre</th><th>Train</th><th class="num">Long.</th><th>Traction</th><th>Départ</th><th>Sort vers</th><th></th></tr></thead><tbody>${ps.map((p,i)=>`<tr><td>${i+1}${i===0?` <span class="small">(côté ${esc(SIDE.C)})</span>`:''}</td><td><b>${esc(p.id)}</b>${p.note?`<div class="small">${esc(p.note)}</div>`:''}</td><td class="num">${p.len} m</td><td>${TR[p.trac]||''}</td><td><input type="datetime-local" data-dep="${esc(p.id)}" value="${p.dep!=null?dtl(p.dep):''}" aria-label="Départ de ${esc(p.id)}" style="min-width:200px">${p.dep==null&&R.AD&&R.AD[siteId()+'|'+p.id]?`<div class="small">Prévu : ${esc(R.AD[siteId()+'|'+p.id].why)}</div>`:''}</td><td>${SIDE[p.to]}</td><td style="white-space:nowrap"><button class="ic" data-up="${esc(p.id)}" aria-label="Vers Charleroi">◂</button> <button class="ic" data-dn="${esc(p.id)}" aria-label="Vers Namur">▸</button> <button class="ic" data-rp="${esc(p.id)}">Retirer</button></td></tr>`).join('')}</tbody></table>`:'<p class="small">Voie libre.</p>')}).join('')}
 function renderMov(){
  const ms=[...S.moves].sort((a,b)=>(a.arr??0)-(b.arr??0));
@@ -518,9 +520,9 @@ matchMedia('(min-width:1100px)').addEventListener('change',pcTabs);
 document.querySelectorAll('.figt').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.site;if(SITES[k]&&SITES[k]!==SITE){$('site').value=k;$('site').dispatchEvent(new Event('change'))}}));
 $('startD').addEventListener('change',e=>{const v=new Date(e.target.value).getTime();if(isFinite(v)){S.start=v;all()}});
 const uniq=(id)=>{let k=id||'T',n=2;while(S.moves.some(m=>m.id===k)||S.present.some(p=>p.id===k))k=`${id} (${n++})`;return k};
-$('pAdd').addEventListener('click',()=>{const ids=$('pId').value.split(/[,;+\n]/).map(s=>s.trim()).filter(Boolean);if(!ids.length){$('pId').focus();return}
+$('pAdd').addEventListener('click',()=>{const ids=$('pId').value.split(/[,;+\n]/).map(s=>s.trim()).filter(Boolean);const mach=ids.filter(id=>['locE','locD','light'].includes(kind(id)));ids.splice(0,ids.length,...ids.filter(id=>!mach.includes(id)));if(mach.length&&!ids.length){$('pMsg').textContent='Les machines (HLE, HLD) ne sont pas prises en compte dans la situation.';return}if(!ids.length){$('pId').focus();return}
  const tk=$('pTr').value,t=S.tracks.find(x=>x.id===tk),cSide=$('pSide').value==='C';
- const ps=ids.map(id=>{const L=num($('pLen').value),p=applyKind({id:uniq(id),track:tk,len:L,trac:$('pTrac').value,dep:$('pDep').value?parseT($('pDep').value):null,to:$('pTo').value},!!L);if(!L&&!kind(id))p.len=S.loc;if(opens(t).N===false)p.to='C';return p});
+ const ps=ids.map(id=>{const L=num($('pLen').value),p=applyKind({id:uniq(id),track:tk,len:L,trac:$('pTrac').value,dep:$('pDep').value?parseT($('pDep').value):null,to:$('pTo').value},!!L);if(!['locE','locD','light'].includes(kind(id))){p.trac='W';if(!L)p.len=400}if(opens(t).N===false)p.to='C';return p});
  /* chaque ajout se place au bout choisi : côté Charleroi, le dernier encodé est le plus proche de Charleroi */
  for(const p of ps){const idx=S.present.map((x,i)=>x.track===tk?i:-1).filter(i=>i>=0);
   if(cSide&&idx.length)S.present.splice(idx[0],0,p);else if(idx.length)S.present.splice(idx[idx.length-1]+1,0,p);else S.present.push(p);
@@ -688,6 +690,8 @@ function parseMsg(raw){
   if(ext&&ids(n).length){ids(n).forEach(id=>{if(!P.rem.some(r=>r.id===id))P.rem.push({id,on:true,why:'hors des voies de garage'})});continue}
   if(/^(situation|bonsoir|bonjour|update|hello|salut|merci)\b/.test(n)||!looks){ctx=null;if(!/^(situation|bonsoir|bonjour|update|hello|salut|merci)\b/.test(n)&&n.length>2)P.ign.push(line);continue}
   P.ign.push(line)}
+ // les machines (HLE, HLD, 8xxxx) ne sont pas prises en compte dans la situation
+ Object.values(P.tracks).forEach(T=>{T.mach=T.items.filter(e=>['locE','locD','light'].includes(e.kind)).map(e=>e.id);T.items=T.items.filter(e=>!['locE','locD','light'].includes(e.kind))});
  // les engins cités sur une voie ne sont pas « retirés »
  const onTracks=new Set(Object.values(P.tracks).flatMap(T=>T.items.map(e=>e.id)));P.rem=P.rem.filter(r=>!onTracks.has(r.id));
  const here=id=>Object.keys(SITES).some(k=>(peek(k).present||[]).some(p=>p.id===id||p.id.startsWith(id+' (')));
@@ -701,10 +705,11 @@ function renderParsed(){const box=$('tmOut');const P=PARSED;if(!P){box.innerHTML
  const tks=Object.entries(P.tracks);
  if(!tks.length&&!P.rem.length){box.innerHTML=P.ign.length?`<p>Rien à changer sur les voies de garage :</p>${P.ign.map(l=>`<div class="small">• ${esc(l)}</div>`).join('')}`:'<p class="warn">Je n’ai reconnu aucune voie ni aucun engin dans ce message.</p>';return}
  if(P.update)h+='<p class="small">Message « update » : ce qui était déjà sur les voies citées est gardé par défaut.</p>';
- tks.forEach(([tid,T])=>{const cur=peek(T.site).present.filter(p=>p.track===tid).map(p=>p.id);const it=orderItems(T.items);
+ tks.forEach(([tid,T])=>{const cur=peek(T.site).present.filter(p=>p.track===tid&&!isLoc(p)).map(p=>p.id);const it=orderItems(T.items);
   h+=`<div class="tm"><label class="ck"><input type="checkbox" data-tm-on="${esc(tid)}" ${T.on?'checked':''}> <b>Voie ${esc(tid)}</b> <span class="small">${esc(SITES[T.site].name)}</span></label>
   <div class="small">Avant : ${cur.length?cur.map(esc).join(', '):'vide'}</div>
   <div class="small">Après, de ${esc(sd(T.site).C)} vers ${esc(sd(T.site).N)} :</div>${it.length?it.map(e=>`<div><span class="pill">${esc(e.id)}</span> <span class="small">${KL[e.kind]}${e.side?', côté '+esc(sd(T.site)[e.side]):''}${e.est?', longueur estimée':''}${e.note?' · '+esc(e.note):''}</span></div>`).join(''):`<div>${T.empty?'voie libre':'<span class="warn">rien reconnu</span>'}</div>`}
+  ${T.mach&&T.mach.length?`<div class="small">Machines ignorées : ${T.mach.map(esc).join(', ')}</div>`:''}
   ${T.hs?`<div class="warn">Hors service ${fmt(T.hs.from)} → ${fmt(T.hs.to)} (travaux)</div>`:''}
   ${cur.length?`<label class="ck small"><input type="checkbox" data-tm-keep="${esc(tid)}" ${T.keep?'checked':''}> garder aussi ce qui y était déjà</label>`:''}</div>`});
  P.rem.forEach((r,i)=>{h+=`<div class="tm"><label class="ck"><input type="checkbox" data-tm-rem="${i}" ${r.on?'checked':''}> Retirer <b>${esc(r.id)}</b> des voies <span class="small">(${esc(r.why)})</span></label></div>`});
