@@ -320,6 +320,7 @@ function load(){try{S=JSON.parse(localStorage.getItem(SITE.key))}catch(e){S=null
  if(!S.v7){if(S.alias!=null){S.alias=S.alias.split('\n').filter(l=>!/^\s*48525\s*=\s*60710\s*$/.test(l)).join('\n').trim();if(!/^\s*65700\s*=/m.test(S.alias))S.alias=(S.alias+'\n65700 = 65710').trim()}S.v7=1}
  if(!S.v8){if(S.alias!=null){S.alias=S.alias.split('\n').filter(l=>!/^\s*(65711\s*=\s*48525|65700\s*=\s*65710)\s*$/.test(l)).join('\n').trim();if(!/^\s*65700\s*=/m.test(S.alias))S.alias=(S.alias+'\n65700 = 60710').trim()}S.v8=1}
  if(!S.v9){S.present=(S.present||[]).filter(p=>!isLoc(p));S.v9=1}
+ if(!S.v10){if(S.regs&&!S.regs.some(r=>r.num==='48526'||r.num==='60711'))S.regs.push(...JSON.parse(JSON.stringify(ROT_48526)));S.v10=1}
  if(!S.v6){if(S.alias!=null&&!/^\s*60412\s*=/m.test(S.alias))S.alias=(S.alias.trim()+'\n60412 = 60700').trim();S.v6=1}
  if(!S.v3){const old={'320':600,'353':650,'354':650,'362':400};S.tracks.forEach(t=>{const d=SITE.tracks.find(x=>x.id===t.id);if(d&&siteId()==='chatelet'&&old[t.id]===t.len){t.len=d.len;t.fx=d.fx;if(t.elec==='oui')t.elen=d.len}});S.v3=1}}
 function save(){try{localStorage.setItem(SITE.key,JSON.stringify(S))}catch(e){}try{window.FaisceauApp?.onLocalChange?.(siteId())}catch(e){}}
@@ -388,11 +389,19 @@ function swapPlan(moves){const plan={};
   if(src)(src.locs||[]).filter(l=>kind(l)==='locE').forEach(l=>{plan[src.id+'|'+src.arr+'|'+l]={dep:s.dep-6e5,note:`repart avec le ${s.id} à ${fmt(s.dep)}`}})}
  return plan}
 /* trains réguliers : rotation hebdomadaire (jours 0 = dimanche … 6 = samedi), arrivée et départ à heure fixe */
+/* rotation de la même rame : 48526 (Mannheim) → 60710 (Dry Port) → 60711 (retour) → 60705 (Aperam) */
+const ROT_48526=[
+ {id:'r5',num:'48526',depNum:'60710',days:[1],arr:'21:42',dep:'05:30',plus:2,from:'N',to:'C',len:400},
+ {id:'r6',num:'48526',depNum:'60710',days:[3],arr:'21:42',dep:'05:30',plus:1,from:'N',to:'C',len:400},
+ {id:'r7',num:'48526',depNum:'60710',days:[5],arr:'21:42',dep:'05:30',plus:3,from:'N',to:'C',len:400},
+ {id:'r8',num:'60711',depNum:'60705',days:[1,3],arr:'11:30',dep:'22:40',plus:0,from:'C',to:'C',len:400},
+ {id:'r9',num:'60711',depNum:'60705',days:[4],arr:'11:30',dep:'22:40',plus:1,from:'C',to:'C',len:400}];
 const DEF_REGS=[
  {id:'r1',num:'47542',days:[1,2,3,4,5],arr:'13:30',dep:'14:30',plus:0,from:'N',to:'N',len:400},
  {id:'r2',num:'47543',days:[1,2,3,4,5],arr:'19:10',dep:'21:20',plus:0,from:'N',to:'N',len:400},
  {id:'r3',num:'47542',days:[6],arr:'13:10',dep:'07:11',plus:1,from:'N',to:'N',len:400},
- {id:'r4',num:'47543',days:[0],arr:'11:20',dep:'20:40',plus:0,from:'N',to:'N',len:400}];
+ {id:'r4',num:'47543',days:[0],arr:'11:20',dep:'20:40',plus:0,from:'N',to:'N',len:400},
+ ...ROT_48526];
 const dkey=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 function regOccurrences(st,from,to){const regs=st.regs||DEF_REGS,skips=new Set(st.skips||[]),out=[];
  const d0=new Date(from);d0.setHours(0,0,0,0);
@@ -900,7 +909,7 @@ function renderRegs(){const st=regState(),regs=st.regs||DEF_REGS;
    <div><label>Repart comme (même rame)</label><input data-reg="${i}" data-f="depNum" value="${esc(r.depNum||'')}" inputmode="numeric" placeholder="même numéro"></div>
    <div><label>Heure d’arrivée</label><input type="time" data-reg="${i}" data-f="arr" value="${esc(r.arr)}"></div>
    <div><label>Heure de départ</label><input type="time" data-reg="${i}" data-f="dep" value="${esc(r.dep)}"></div>
-   <div><label>Jour du départ</label><select data-reg="${i}" data-f="plus"><option value="0"${+r.plus===0?' selected':''}>le même jour</option><option value="1"${+r.plus===1?' selected':''}>le lendemain</option><option value="2"${+r.plus===2?' selected':''}>2 jours après</option></select></div>
+   <div><label>Jour du départ</label><select data-reg="${i}" data-f="plus"><option value="0"${+r.plus===0?' selected':''}>le même jour</option><option value="1"${+r.plus===1?' selected':''}>le lendemain</option><option value="2"${+r.plus===2?' selected':''}>2 jours après</option><option value="3"${+r.plus===3?' selected':''}>3 jours après</option></select></div>
    <div><label>Arrive de</label><select data-reg="${i}" data-f="from">${opt(r.from)}</select></div>
    <div><label>Repart vers</label><select data-reg="${i}" data-f="to">${opt(r.to)}</select></div>
    <div><label>Longueur (m)</label><input data-reg="${i}" data-f="len" inputmode="decimal" value="${esc(r.len||'')}"></div>
