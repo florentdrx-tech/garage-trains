@@ -413,8 +413,9 @@ function regOccurrences(st,from,to){const regs=st.regs||DEF_REGS,skips=new Set(s
    let dep=new Date(day.getFullYear(),day.getMonth(),day.getDate(),dh,dmi).getTime()+(+r.plus||0)*864e5;if(dep<=arr)dep+=864e5;
    const key=r.id+'|'+dkey(arr);out.push({key,skipped:skips.has(key),rule:r,m:{id:r.num,depNum:/^\d{5}$/.test(r.depNum||'')&&r.depNum!==r.num?r.depNum:'',arr,dep,len:+r.len||400,est:!r.len,trac:'W',from:r.from||'N',to:r.to||'N',locs:[],reg:true,client:r.client||''}})}}
  return out}
+let REG_USED=new Set();
 function expand(st,sk){const out=[],used=new Set(),SW=swapPlan(st.moves||[]);
- const regMoves=sk===DEP_SITE?regOccurrences(st,S.start-864e5,S.start+8*864e5).filter(o=>!o.skipped).map(o=>o.m).filter(m=>!(st.moves||[]).some(x=>x.id===m.id&&Math.abs((x.arr||0)-m.arr)<3*36e5)):[];
+ const regMoves=sk===DEP_SITE?regOccurrences(st,S.start-864e5,S.start+8*864e5).filter(o=>!o.skipped&&!REG_USED.has(o.key)).map(o=>o.m).filter(m=>!(st.moves||[]).some(x=>x.id===m.id&&Math.abs((x.arr||0)-m.arr)<3*36e5)):[];
  for(const m0 of [...(st.moves||[]),...regMoves]){const m={...m0};
  if(m.dep==null&&m.arr!=null){const d=planDep([m.id],m.client,m.arr,used);if(d){m.dep=d.dep;m.to=sk==='monceau'?'N':(d.side||sideFor(d.dest,sk));m.planNote=`part ${d.num} → ${d.dest} ${fmt(d.dep)}`}}
  const L=[];const light=kind(m.id)==='light';if(light)continue;m.trac='W';  // seules les rames comptent : pas de machines ni de traction
@@ -431,13 +432,20 @@ const BACKUP={chatelet:'monceau'};
 function peek(k){if(SITES[k]===SITE)return S;try{const v=JSON.parse(localStorage.getItem(SITES[k].key));if(v&&v.tracks)return cleanOdd(v)}catch(e){}return{tracks:JSON.parse(JSON.stringify(SITES[k].tracks)),present:[],moves:[],hs:[],start:Date.now(),margin:10,loc:20}}
 function simulate(){
  const AD=autoDeps();
+ const baseId=id=>String(id||'').replace(/\s*\(\d+\)$/,'');
+ /* un train déjà sur les voies remplace son passage régulier le plus proche (avant ou après son ajout) et en reprend l'heure de départ */
+ REG_USED=new Set();const REG_DEP={};
+ {const occ=regOccurrences(peek(DEP_SITE),S.start-3*864e5,S.start+8*864e5).filter(o=>!o.skipped);
+  for(const k in SITES)(peek(k).present||[]).forEach(p=>{if(isLoc(p))return;const t=p.added||S.start;
+   const c=occ.filter(o=>o.m.id===baseId(p.id)&&!REG_USED.has(o.key)&&Math.abs(o.m.arr-t)<36*36e5&&o.m.dep>t).sort((a,b)=>Math.abs(a.m.arr-t)-Math.abs(b.m.arr-t))[0];
+   if(c){REG_USED.add(c.key);REG_DEP[k+'|'+p.id]=c.m}})}
  const cur=siteId(),ST={};Object.keys(SITES).forEach(k=>ST[k]=peek(k));
  const tr={},where={},ev=[],overdue=[];let MV=[];G_HS=[];
  for(const k in ST){const st=ST[k];
   (st.tracks||[]).forEach(t=>tr[t.id]={t,seq:[],site:k});
   G_HS.push(...(st.hs||[]));
   (st.present||[]).forEach(p=>{if(!tr[p.track]||isLoc(p))return;  // les machines de la situation ne sont pas prises en compte
-  const a=p.dep==null?AD[k+'|'+p.id]:null;const to=a?(tr[p.track].t.type==='imp'?'C':a.to):p.to;const o={...p,dep:p.dep??(a?a.dep:null),to,from:to,auto:a?a.why:'',present:true,site:k,uid:k+'|p|'+p.id};o.trac='W';tr[p.track].seq.push(o);where[o.uid]=p.track;if(o.dep!=null&&o.dep<S.start-5*6e4){overdue.push([k,`${p.id} : départ prévu ${fmt(o.dep)} dépassé, toujours sur la voie ${p.track}`]);o.dep=null}
+  const rg=p.dep==null?REG_DEP[k+'|'+p.id]:null;const a=p.dep==null&&!rg?AD[k+'|'+p.id]:null;const to=rg?(tr[p.track].t.type==='imp'?'C':rg.to):a?(tr[p.track].t.type==='imp'?'C':a.to):p.to;const o={...p,dep:p.dep??(rg?rg.dep:a?a.dep:null),to,from:to,auto:rg?`régulier${rg.depNum?' · repart comme '+rg.depNum:''} ${fmt(rg.dep)}`:a?a.why:'',present:true,site:k,uid:k+'|p|'+p.id};o.trac='W';tr[p.track].seq.push(o);where[o.uid]=p.track;if(o.dep!=null&&o.dep<S.start-5*6e4){overdue.push([k,`${p.id} : départ prévu ${fmt(o.dep)} dépassé, toujours sur la voie ${p.track}`]);o.dep=null}
    if(o.dep!=null)ev.push({t:o.dep,k:0,id:o.uid})});
   MV=MV.concat(expand(st,k))}
  /* une arrivée déjà passée est censée être dans la situation actuelle : on ne la replace plus sur les voies */
@@ -445,7 +453,7 @@ function simulate(){
  MV.forEach(m=>{if(m.arr!=null)ev.push({t:m.arr,k:1,m});if(m.dep!=null)ev.push({t:m.dep,k:0,id:m.uid})});
  ev.sort((a,b)=>a.t-b.t||a.k-b.k);
  const snap=t=>R.snaps.push({t,s:Object.fromEntries(Object.entries(tr).map(([k,v])=>[k,v.seq.slice()]))});
- R={snaps:[],res:{},alerts:[],end:S.start,MV,AD,PAST};snap(-Infinity);
+ R={snaps:[],res:{},alerts:[],end:S.start,MV,AD,PAST,REG_DEP};snap(-Infinity);
  const res=R.res,alert=(sk,msg)=>R.alerts.push({sk,msg});
  overdue.forEach(([k,m])=>alert(k,m));  // la situation actuelle fait foi : un engin dont l'heure de départ est passée reste sur le plan
  MV.forEach(m=>res[m.uid]={track:null,site:null,notes:[],alt:null});
@@ -457,6 +465,8 @@ function simulate(){
    if(b.length){alert(tr[k].site,`${a.id} bloqué par ${b.map(x=>x.id).join(', ')} à ${fmt(e.t)} sur la voie ${k}`);if(res[e.id])res[e.id].notes.push('Sortie bloquée par '+b.map(x=>x.id).join(', ')+' : manœuvre nécessaire');a.blocked=true}
    seq.splice(i,1);delete where[e.id]}
   else{const m=e.m,c=[];let home=m.site;
+   const here=Object.entries(tr).find(([,v])=>v.seq.some(a=>baseId(a.id)===baseId(m.id)));
+   if(here){res[m.uid].notes.push(`Déjà sur la voie ${here[0]} : arrivée ignorée (un même numéro ne peut pas être sur deux voies)`);snap(e.t);continue}
    const tryOn=(sk,x)=>{for(const k in tr)if(tr[k].site===sk){const r=evalTrack(tr[k].t,tr[k].seq,x,sk);c.push({k,sk,x,...r})}};
    /* une loc dont la rame a été envoyée sur l'autre gare la suit */
    const ps=m.parent?res[m.site+'|'+m.parent]?.site:null,follow=ps&&ps!==m.site;
@@ -534,7 +544,7 @@ function renderProp(){
 function renderSit(){
  const keep=$('pTr').value;$('pTr').innerHTML=S.tracks.map(t=>`<option>${esc(t.id)}</option>`).join('');if(keep&&S.tracks.some(t=>t.id===keep))$('pTr').value=keep;
  $('sitList').innerHTML=S.tracks.map(t=>{const ps=S.present.filter(p=>p.track===t.id&&!isLoc(p));
-  return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:18px 0 6px"><h3 style="margin:0">Voie ${esc(t.id)} <span class="small">· ${ps.length} engin${ps.length>1?'s':''} · ${Math.max(0,Math.round(t.len-used(ps)))} m libres</span></h3><button class="ic" type="button" data-addon="${esc(t.id)}">+ Ajouter sur la ${esc(t.id)}</button></div>`+(ps.length?`<table class="stack"><thead><tr><th>Ordre</th><th>Train</th><th class="num">Long.</th><th>Départ</th><th>Sort vers</th><th></th></tr></thead><tbody>${ps.map((p,i)=>`<tr><td>${i+1}${i===0?` <span class="small">(côté ${esc(SIDE.C)})</span>`:''}</td><td><b>${esc(p.id)}</b>${p.note?`<div class="small">${esc(p.note)}</div>`:''}</td><td class="num">${p.len} m</td><td><input type="datetime-local" data-dep="${esc(p.id)}" value="${p.dep!=null?dtl(p.dep):''}" aria-label="Départ de ${esc(p.id)}" style="min-width:200px">${p.dep==null&&R.AD&&R.AD[siteId()+'|'+p.id]?`<div class="small">Prévu : ${esc(R.AD[siteId()+'|'+p.id].why)}</div>`:''}</td><td>${SIDE[p.to]}</td><td style="white-space:nowrap"><button class="ic" data-up="${esc(p.id)}" aria-label="Vers Charleroi">◂</button> <button class="ic" data-dn="${esc(p.id)}" aria-label="Vers Namur">▸</button> <button class="ic" data-rp="${esc(p.id)}">Retirer</button></td></tr>`).join('')}</tbody></table>`:'<p class="small">Voie libre.</p>')}).join('')}
+  return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:18px 0 6px"><h3 style="margin:0">Voie ${esc(t.id)} <span class="small">· ${ps.length} engin${ps.length>1?'s':''} · ${Math.max(0,Math.round(t.len-used(ps)))} m libres</span></h3><button class="ic" type="button" data-addon="${esc(t.id)}">+ Ajouter sur la ${esc(t.id)}</button></div>`+(ps.length?`<table class="stack"><thead><tr><th>Ordre</th><th>Train</th><th class="num">Long.</th><th>Départ</th><th>Sort vers</th><th></th></tr></thead><tbody>${ps.map((p,i)=>`<tr><td>${i+1}${i===0?` <span class="small">(côté ${esc(SIDE.C)})</span>`:''}</td><td><b>${esc(p.id)}</b>${p.note?`<div class="small">${esc(p.note)}</div>`:''}</td><td class="num">${p.len} m</td><td><input type="datetime-local" data-dep="${esc(p.id)}" value="${p.dep!=null?dtl(p.dep):''}" aria-label="Départ de ${esc(p.id)}" style="min-width:200px">${p.dep==null&&R.REG_DEP&&R.REG_DEP[siteId()+'|'+p.id]?`<div class="small">Prévu : régulier${R.REG_DEP[siteId()+'|'+p.id].depNum?' · repart comme '+esc(R.REG_DEP[siteId()+'|'+p.id].depNum):''} ${fmt(R.REG_DEP[siteId()+'|'+p.id].dep)}</div>`:p.dep==null&&R.AD&&R.AD[siteId()+'|'+p.id]?`<div class="small">Prévu : ${esc(R.AD[siteId()+'|'+p.id].why)}</div>`:''}</td><td>${SIDE[p.to]}</td><td style="white-space:nowrap"><button class="ic" data-up="${esc(p.id)}" aria-label="Vers Charleroi">◂</button> <button class="ic" data-dn="${esc(p.id)}" aria-label="Vers Namur">▸</button> <button class="ic" data-rp="${esc(p.id)}">Retirer</button></td></tr>`).join('')}</tbody></table>`:'<p class="small">Voie libre.</p>')}).join('')}
 function renderMov(){
  const ms=[...S.moves].sort((a,b)=>(a.arr??0)-(b.arr??0));
  $('movBody').innerHTML=ms.length?ms.map(m=>`<tr><td><b>${esc(m.id)}</b></td><td class="t">${fmt(m.arr)}</td><td class="t">${fmt(m.dep)}</td><td class="num">${m.len} m</td><td>${SIDE[m.from]} → ${SIDE[m.to]}</td><td><button class="ic" data-rm="${esc(m.id)}">Retirer</button></td></tr>`).join(''):'<tr><td colspan="6" class="small">Aucun train.</td></tr>'}
@@ -570,7 +580,7 @@ $('startD').addEventListener('change',e=>{const v=new Date(e.target.value).getTi
 const uniq=(id)=>{let k=id||'T',n=2;while(S.moves.some(m=>m.id===k)||S.present.some(p=>p.id===k))k=`${id} (${n++})`;return k};
 $('pAdd').addEventListener('click',()=>{const ids=$('pId').value.split(/[,;+\n]/).map(s=>s.trim()).filter(Boolean);const mach=ids.filter(id=>['locE','locD','light'].includes(kind(id)));ids.splice(0,ids.length,...ids.filter(id=>!mach.includes(id)));if(mach.length&&!ids.length){$('pMsg').textContent='Les machines (HLE, HLD) ne sont pas prises en compte dans la situation.';return}if(!ids.length){$('pId').focus();return}
  const tk=$('pTr').value,t=S.tracks.find(x=>x.id===tk),cSide=$('pSide').value==='C';
- const ps=ids.map(id=>{const L=num($('pLen').value),p=applyKind({id:uniq(id),track:tk,len:L,trac:$('pTrac').value,dep:$('pDep').value?parseT($('pDep').value):null,to:$('pTo').value},!!L);if(!['locE','locD','light'].includes(kind(id))){p.trac='W';if(!L)p.len=400}if(opens(t).N===false)p.to='C';return p});
+ const ps=ids.map(id=>{const L=num($('pLen').value),p=applyKind({id:uniq(id),added:Date.now(),track:tk,len:L,trac:$('pTrac').value,dep:$('pDep').value?parseT($('pDep').value):null,to:$('pTo').value},!!L);if(!['locE','locD','light'].includes(kind(id))){p.trac='W';if(!L)p.len=400}if(opens(t).N===false)p.to='C';return p});
  /* chaque ajout se place au bout choisi : côté Charleroi, le dernier encodé est le plus proche de Charleroi */
  for(const p of ps){const idx=S.present.map((x,i)=>x.track===tk?i:-1).filter(i=>i>=0);
   if(cSide&&idx.length)S.present.splice(idx[0],0,p);else if(idx.length)S.present.splice(idx[idx.length-1]+1,0,p);else S.present.push(p);
@@ -772,7 +782,7 @@ function applyParsed(){const P=PARSED;if(!P)return;const ST={},get=k=>ST[k]||(ST
  tids.forEach(tid=>{const T=P.tracks[tid],st=get(T.site),tr=(st.tracks||[]).find(t=>t.id===tid);
   const keep=T.keep?st.present.filter(p=>p.track===tid&&!newIds.has(p.id)):[];
   const taken=new Set(st.present.filter(p=>p.track!==tid).map(p=>p.id));
-  const mk=e=>{let id=e.id,c=2;while(taken.has(id))id=`${e.id} (${c++})`;taken.add(id);return{id,track:tid,len:e.len,trac:e.trac,dep:null,to:tr&&tr.type==='imp'?'C':(e.side||'C'),note:e.note||''}};
+  const mk=e=>{let id=e.id,c=2;while(taken.has(id))id=`${e.id} (${c++})`;taken.add(id);return{id,added:Date.now(),track:tid,len:e.len,trac:e.trac,dep:null,to:tr&&tr.type==='imp'?'C':(e.side||'C'),note:e.note||''}};
   const it=orderItems(T.items),C=it.filter(e=>e.side==='C').map(mk),M=it.filter(e=>!e.side).map(mk),N=it.filter(e=>e.side==='N').map(mk);
   st.present=[...st.present.filter(p=>p.track!==tid),...C,...keep,...M,...N];
   if(T.hs){st.hs=st.hs||[];st.hs.push({id:String(Date.now())+tid,track:tid,from:T.hs.from,to:T.hs.to,why:'Travaux'})}
