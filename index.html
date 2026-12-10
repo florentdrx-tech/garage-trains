@@ -261,7 +261,7 @@ details.regcard>summary{cursor:pointer;font-weight:600;list-style-position:insid
   <div id="regNext"></div>
   <h3 style="margin-top:24px">Règles</h3>
   <div id="regList"></div>
-  <div class="row"><button id="regAdd" type="button">+ Ajouter un train régulier</button></div>
+  <div class="row"><button id="regAdd" type="button">+ Ajouter un nouveau train</button></div>
 </div>
 
 <div class="pane" id="voies">
@@ -921,15 +921,18 @@ function renderRegs(){const st=regState(),regs=st.regs||DEF_REGS;
    <button class="ic" data-regrm="${i}" type="button" style="margin-left:auto">Supprimer la règle</button></div></details>`;
  const groups=[...new Set(regs.map(r=>r.num||''))].filter(n=>REG_F==='all'||n===REG_F);
  $('regList').innerHTML=groups.map(n=>{const rs=regs.map((r,i)=>[r,i]).filter(([r])=>(r.num||'')===n);const gid='g:'+n;
-  return `<details class="reggroup" data-rid="${esc(gid)}"${REG_OPEN.has(gid)||REG_F!=='all'?' open':''}><summary>${n?esc(n):'Nouveau train'} <span class="small">· ${rs.length} règle${rs.length>1?'s':''}</span></summary><div>${rs.map(([r,i])=>card(r,i)).join('')}</div></details>`}).join('')}
+  return `<details class="reggroup" data-rid="${esc(gid)}"${REG_OPEN.has(gid)||REG_F!=='all'?' open':''}><summary>${n?esc(n):'Nouveau train'} <span class="small">· ${rs.length} règle${rs.length>1?'s':''}</span></summary><div>${rs.map(([r,i])=>card(r,i)).join('')}<div class="row"><button class="ic" type="button" data-regaddfor="${esc(n)}">+ Ajouter une règle${n?' pour le '+esc(n):''}</button></div></div></details>`}).join('')}
 $('regTabs').addEventListener('click',e=>{const f=e.target.dataset?.regf;if(f==null)return;REG_F=f;renderRegs()});
 $('regList').addEventListener('toggle',e=>{const id=e.target.dataset?.rid;if(!id)return;e.target.open?REG_OPEN.add(id):REG_OPEN.delete(id)},true);
 $('regNext').addEventListener('click',e=>{const k=e.target.dataset?.skip;if(!k)return;saveRegs(st=>{const s2=new Set(st.skips||[]);s2.has(k)?s2.delete(k):s2.add(k);const lim=dkey(Date.now()-3*864e5);st.skips=[...s2].filter(x=>x.split('|')[1]>=lim)})});
 $('regList').addEventListener('change',e=>{const d=e.target.dataset;if(d.reg==null)return;const i=+d.reg,el=e.target;if(d.f==='num')REG_OPEN.add('g:'+el.value.trim());saveRegs(st=>{const r=st.regs[i];if(!r)return;
  if(d.day!=null){const v=+d.day;r.days=el.checked?[...new Set([...(r.days||[]),v])]:(r.days||[]).filter(x=>x!==v)}
  else if(d.f==='len'||d.f==='plus')r[d.f]=num(el.value);else r[d.f]=el.value.trim()})});
-$('regList').addEventListener('click',e=>{const i=e.target.dataset?.regrm;if(i==null)return;saveRegs(st=>{st.regs.splice(+i,1)})});
-$('regAdd').addEventListener('click',()=>saveRegs(st=>{const id='r'+Date.now(),n=REG_F==='all'?'':REG_F;REG_OPEN.add(id);REG_OPEN.add('g:'+n);st.regs.push({id,num:n,days:[1,2,3,4,5],arr:'12:00',dep:'13:00',plus:0,from:'N',to:'N',len:400})}));
+$('regList').addEventListener('click',e=>{const d=e.target.dataset||{};
+ if(d.regaddfor!=null){const n=d.regaddfor;saveRegs(st=>{const model=st.regs.filter(r=>r.num===n).slice(-1)[0]||{};const id='r'+Date.now();REG_OPEN.add(id);REG_OPEN.add('g:'+n);
+  st.regs.push({id,num:n,depNum:model.depNum||'',days:[],arr:model.arr||'12:00',dep:model.dep||'13:00',plus:0,from:model.from||'N',to:model.to||'N',len:model.len||400})});return}
+ if(d.regrm!=null)saveRegs(st=>{st.regs.splice(+d.regrm,1)})});
+$('regAdd').addEventListener('click',()=>saveRegs(st=>{const id='r'+Date.now(),n='';REG_F='all';REG_OPEN.add(id);REG_OPEN.add('g:'+n);st.regs.push({id,num:n,days:[1,2,3,4,5],arr:'12:00',dep:'13:00',plus:0,from:'N',to:'N',len:400})}));
 
 /* ---------- pont avec la synchronisation (sync.js) ---------- */
 window.FaisceauApp=Object.assign(window.FaisceauApp||{},{
