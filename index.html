@@ -47,6 +47,7 @@ pre,.scroll{overflow-x:auto}
 .tco h1{font-size:clamp(28px,5vw,44px)}
 .tco p{margin:6px 0 0;color:#cfe5dc;max-width:60ch}
 .clock{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.viewat{display:flex;flex-direction:column;gap:2px;color:#cfe5dc;font-size:13px}.viewat input{background:#00382f;color:#fff;border-color:#4f8a7c;min-height:40px;color-scheme:dark;width:auto}
 .clock b{font:700 32px/1 "Inter Tight",sans-serif;color:var(--lime);font-variant-numeric:tabular-nums;white-space:nowrap}
 .tco input[type=range]{accent-color:var(--lime);background:transparent;border:0;padding:0}
 .tco button{background:transparent;color:#fff;border-color:#4f8a7c}
@@ -59,7 +60,7 @@ pre,.scroll{overflow-x:auto}
 <div class="wrap">
   <div class="top">
     <div><label for="site" style="color:#cfe5dc">Gare</label><select id="site" style="max-width:220px;margin-bottom:10px;background:#00382f;color:#fff;border-color:#4f8a7c;font-weight:600"></select><h1>Où garer les trains</h1><p>Propositions de voie selon les arrivées, les départs, la longueur utile et l'ordre de sortie. Châtelet en priorité, Monceau en secours.</p></div>
-    <div class="clock"><b id="clk">--:--</b><button id="nowBtn" type="button">Maintenant</button></div>
+    <div class="clock"><b id="clk">--:--</b><label class="viewat"><span>Voir au</span><input id="viewAt" type="datetime-local" aria-label="Date et heure affichées"></label><button id="nowBtn" type="button">Maintenant</button></div>
   </div>
   <input id="slider" type="range" min="0" max="100" value="0" aria-label="Heure affichée sur le schéma">
   <div class="figs">
@@ -505,8 +506,10 @@ function drawOn(svg,sk){const ST=peek(sk),TR=ST.tracks||[],SIDE=SITES[sk].sides,
  });
  svg.innerHTML=h}
 const ro=new ResizeObserver(draw);ro.observe(fig);ro.observe($('fig2'));
-function setSlider(){const sl=$('slider'),a=S.start,b=Math.max(R.end+36e5,a+36e5);sl.min=a;sl.max=b;sl.step=3e5;if(viewT<a||viewT>b)viewT=a;sl.value=viewT;$('clk').textContent=fmt(viewT)}
-$('slider').addEventListener('input',e=>{viewT=+e.target.value;$('clk').textContent=fmt(viewT);draw()});
+function setSlider(){const sl=$('slider'),a=S.start,b=Math.max(R.end+36e5,a+36e5,viewT||0);sl.min=a;sl.max=b;sl.step=3e5;if(!(viewT>=a)||viewT>b)viewT=a;sl.value=viewT;$('clk').textContent=fmt(viewT);if(document.activeElement!==$('viewAt'))$('viewAt').value=dtl(viewT)}
+$('slider').addEventListener('input',e=>{viewT=+e.target.value;$('clk').textContent=fmt(viewT);$('viewAt').value=dtl(viewT);draw()});
+/* choisir directement la date et l'heure à afficher (à partir de la situation actuelle) */
+$('viewAt').addEventListener('change',e=>{const t=e.target.value?new Date(e.target.value).getTime():NaN;if(!isFinite(t))return;viewT=Math.max(S.start,t);setSlider();e.target.value=dtl(viewT);draw()});  // avant la situation actuelle : on revient à maintenant
 /* l'appli s'ouvre toujours sur la date et l'heure actuelles, et suit l'heure tant qu'on ne déplace pas le curseur */
 function toNow(){S.start=Date.now();viewT=S.start;startInput();render()}
 $('nowBtn').addEventListener('click',toNow);
