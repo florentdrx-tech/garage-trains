@@ -58,7 +58,7 @@ pre,.scroll{overflow-x:auto}
 <section class="band tco">
 <div class="wrap">
   <div class="top">
-    <div><label for="site" style="color:#cfe5dc">Gare</label><select id="site" style="max-width:220px;margin-bottom:10px;background:#00382f;color:#fff;border-color:#4f8a7c;font-weight:600"></select><h1>Où garer les trains</h1><p>Propositions de voie selon les arrivées, les départs, la longueur utile, la caténaire et l'ordre de sortie. Châtelet en priorité, Monceau en secours.</p></div>
+    <div><label for="site" style="color:#cfe5dc">Gare</label><select id="site" style="max-width:220px;margin-bottom:10px;background:#00382f;color:#fff;border-color:#4f8a7c;font-weight:600"></select><h1>Où garer les trains</h1><p>Propositions de voie selon les arrivées, les départs, la longueur utile et l'ordre de sortie. Châtelet en priorité, Monceau en secours.</p></div>
     <div class="clock"><b id="clk">--:--</b><button id="nowBtn" type="button">Maintenant</button></div>
   </div>
   <input id="slider" type="range" min="0" max="100" value="0" aria-label="Heure affichée sur le schéma">
@@ -66,7 +66,7 @@ pre,.scroll{overflow-x:auto}
     <div><button type="button" class="figt" data-site="chatelet" id="fig1t">Châtelet</button><div class="fig" id="fig"><svg id="svg" role="img" aria-label="Schéma des voies de garage"></svg></div></div>
     <div class="fig2w"><button type="button" class="figt" data-site="monceau" id="fig2t">Monceau (secours)</button><div class="fig" id="fig2"><svg id="svg2" role="img" aria-label="Schéma des voies de Monceau"></svg></div></div>
   </div>
-  <div class="legend"><span><i style="background:var(--lime)"></i>HLE / train électrique</span><span><i style="background:#f2a65a"></i>HLD</span><span><i style="background:#b9c7c2"></i>Wagons</span><span><i style="border-top:3px dashed var(--coral);height:0"></i>Voie hors service</span><span><i style="border:2px solid var(--coral)"></i>Sortie bloquée</span><span><i style="border-top:2px dashed var(--lime);height:0"></i>Caténaire</span></div>
+  <div class="legend"><span><i style="background:#b9c7c2"></i>Rame / train</span><span><i style="border-top:3px dashed var(--coral);height:0"></i>Voie hors service</span><span><i style="border:2px solid var(--coral)"></i>Sortie bloquée</span></div>
   <div class="alerts" id="alerts"></div>
 </div>
 </section>
@@ -144,9 +144,9 @@ pre,.scroll{overflow-x:auto}
   <div class="box" id="pBox" style="scroll-margin-top:70px">
     <div class="grid">
       <div><label for="pTr">Voie</label><select id="pTr"></select></div>
-      <div style="grid-column:1/-1"><label for="pId">Train(s) / loc(s) — sépare par des virgules</label><input id="pId" placeholder="ex. 193211, 193212, 7765"><div id="pKind" class="small" style="min-height:1.4em"></div></div>
+      <div style="grid-column:1/-1"><label for="pId">Train(s) ou rame(s) — sépare par des virgules</label><input id="pId" placeholder="ex. 48525, Aperam 24 hg"><div id="pKind" class="small" style="min-height:1.4em"></div></div>
       <div><label for="pLen">Longueur (m)</label><input id="pLen" inputmode="decimal" placeholder="20"></div>
-      <div><label for="pTrac">Traction</label><select id="pTrac"><option value="E">HLE (électrique)</option><option value="D">HLD (diesel)</option><option value="W">Wagons / rame sans loc</option></select></div>
+      <input type="hidden" id="pTrac" value="W">
       <div><label for="pDep">Départ prévu (date et heure)</label><input id="pDep" type="datetime-local"></div>
       <div><label for="pTo">Sort vers</label><select id="pTo" class="sideSel"><option value="C"></option><option value="N"></option></select></div>
       <div><label for="pSide">Placé côté</label><select id="pSide" class="sideSel"><option value="C"></option><option value="N"></option></select></div>
@@ -159,17 +159,17 @@ pre,.scroll{overflow-x:auto}
 
 <div class="pane" id="mov">
   <h2>Arrivées et départs</h2>
-  <p class="hint">Ajoute les arrivées et les départs à la main, ou importe un fichier Excel ou CSV. La traction et la longueur des locs sont déduites du numéro : 6 chiffres = électrique, 4 chiffres = diesel.</p>
+  <p class="hint">Ajoute les arrivées et les départs à la main, ou importe un fichier Excel ou CSV.</p>
   <div class="box">
     <h3 style="margin:0 0 6px">Ajouter un départ prévu</h3>
-    <p class="small" style="margin:0 0 8px">Le départ donne son heure et son côté de sortie à ce qui est garé : même numéro, numéro correspondant, rame du même client, ou loc prévue.</p>
+    <p class="small" style="margin:0 0 8px">Le départ donne son heure et son côté de sortie à ce qui est garé : même numéro, numéro correspondant, ou rame du même client.</p>
     <div class="grid">
       <div><label for="dNum">Train</label><input id="dNum" inputmode="numeric" placeholder="ex. 60711"></div>
       <div><label for="dClient">Client</label><input id="dClient" placeholder="ex. Marcegaglia"></div>
       <div><label for="dDest">Vers</label><input id="dDest" list="dDestList" placeholder="ex. Charleroi-Dry Port"><datalist id="dDestList"><option>Charleroi-Dry Port</option><option>Racc. Aperam</option><option>Charleroi-Central</option><option>Bressoux</option><option>Antwerpen-Noord</option><option>Zeebrugge</option><option>Aachen West</option><option>Mannheim</option></datalist></div>
       <div><label for="dSide">Sort côté</label><select id="dSide"><option value="C">Charleroi</option><option value="N">Namur</option></select></div>
       <div><label for="dDep">Départ (date et heure)</label><input id="dDep" type="datetime-local"></div>
-      <div><label for="dLocs">Loc(s) prévue(s)</label><input id="dLocs" placeholder="ex. 6507"></div>
+      <input type="hidden" id="dLocs" value="">
       <div><button class="pri" id="dAdd" type="button" style="width:100%">Ajouter le départ</button></div>
     </div>
     <div id="dMsg" class="small" role="status"></div>
@@ -179,7 +179,7 @@ pre,.scroll{overflow-x:auto}
     </details>
   </div>
   <h3>Départs enregistrés</h3>
-  <div class="scroll"><table class="stack"><thead><tr><th>Train</th><th>Vers</th><th>Départ</th><th>Loc(s)</th><th>Sur les voies</th><th></th></tr></thead><tbody id="depBody"></tbody></table></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Train</th><th>Vers</th><th>Départ</th><th>Sur les voies</th><th></th></tr></thead><tbody id="depBody"></tbody></table></div>
   <h3 style="margin-top:20px">Arrivées</h3>
   <div class="box">
     <label for="file">Importer un fichier (.xlsx, .xls, .csv)</label>
@@ -196,18 +196,18 @@ pre,.scroll{overflow-x:auto}
   </div>
   <div class="box">
     <div class="grid">
-      <div><label for="mId">Train / loc</label><input id="mId" placeholder="ex. 44512"><div id="mKind" class="small" style="min-height:1.4em"></div></div>
+      <div><label for="mId">Train</label><input id="mId" placeholder="ex. 44512"><div id="mKind" class="small" style="min-height:1.4em"></div></div>
       <div><label for="mArr">Arrivée (date et heure)</label><input id="mArr" type="datetime-local"></div>
       <div><label for="mDep">Départ (date et heure)</label><input id="mDep" type="datetime-local"></div>
-      <div><label for="mLen">Longueur rame sans loc (m)</label><input id="mLen" inputmode="decimal" placeholder="450"></div>
-      <div><label for="mLoc">Machine(s) à dételer</label><input id="mLoc" placeholder="ex. 193123"><div class="small" id="locHint">La loc est garée à part</div></div>
-      <div><label for="mTrac">Traction</label><select id="mTrac"><option value="E">HLE (électrique)</option><option value="D">HLD (diesel)</option></select></div>
+      <div><label for="mLen">Longueur de la rame (m)</label><input id="mLen" inputmode="decimal" placeholder="450"></div>
+      <input type="hidden" id="mLoc" value=""><span id="locHint" hidden></span>
+      <input type="hidden" id="mTrac" value="W">
       <div><label for="mFrom">Arrive de</label><select id="mFrom" class="sideSel"><option value="C"></option><option value="N"></option></select></div>
       <div><label for="mTo">Repart vers</label><select id="mTo" class="sideSel"><option value="C"></option><option value="N"></option></select></div>
       <div><button class="pri" id="mAdd" type="button" style="width:100%">Ajouter</button></div>
     </div>
   </div>
-  <div class="scroll"><table class="stack"><thead><tr><th>Train</th><th>Arrivée</th><th>Départ</th><th class="num">Long.</th><th>Traction</th><th>De → vers</th><th>Machine(s) dételée(s)</th><th></th></tr></thead><tbody id="movBody"></tbody></table></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Train</th><th>Arrivée</th><th>Départ</th><th class="num">Long.</th><th>De → vers</th><th></th></tr></thead><tbody id="movBody"></tbody></table></div>
   <div class="row"><button id="sample" type="button">Charger un exemple</button><button id="clearM" type="button">Tout effacer</button></div>
 </div>
 
@@ -261,7 +261,7 @@ pre,.scroll{overflow-x:auto}
 <div class="pane" id="voies">
   <h2>Configuration des voies</h2>
   <p class="hint">Les longueurs et l'électrification ci-dessous sont des valeurs de départ à vérifier : remplace-les par les longueurs utiles réelles.</p>
-  <div class="scroll"><table class="stack"><thead><tr><th>Voie</th><th>Faisceau</th><th>Long. utile (m)</th><th>Type</th><th>Caténaire</th><th id="thElen">Électrifiée sur (m, côté gauche)</th><th>Garage préférentiel</th></tr></thead><tbody id="trBody"></tbody></table></div>
+  <div class="scroll"><table class="stack"><thead><tr><th>Voie</th><th>Faisceau</th><th>Long. utile (m)</th><th>Type</th></tr></thead><tbody id="trBody"></tbody></table></div>
   <div class="grid" style="margin-top:14px"><div><label for="marg">Marge entre trains (m)</label><input id="marg" inputmode="decimal"></div><div><label for="locL">Longueur d'une loc sous caténaire (m)</label><input id="locL" inputmode="decimal"></div><div><button id="resetT" type="button" style="width:100%">Valeurs par défaut</button></div></div>
   <h2 style="margin-top:28px">Mises hors service temporaires</h2>
   <p class="hint">Pour des travaux : la voie n'est plus proposée entre le début et la fin, puis redevient disponible toute seule.</p>
@@ -402,7 +402,7 @@ function expand(st,sk){const out=[],used=new Set(),SW=swapPlan(st.moves||[]);
  const regMoves=sk===DEP_SITE?regOccurrences(st,S.start-864e5,S.start+8*864e5).filter(o=>!o.skipped).map(o=>o.m).filter(m=>!(st.moves||[]).some(x=>x.id===m.id&&Math.abs((x.arr||0)-m.arr)<3*36e5)):[];
  for(const m0 of [...(st.moves||[]),...regMoves]){const m={...m0};
  if(m.dep==null&&m.arr!=null){const d=planDep([m.id],m.client,m.arr,used);if(d){m.dep=d.dep;m.to=sk==='monceau'?'N':(d.side||sideFor(d.dest,sk));m.planNote=`part ${d.num} → ${d.dest} ${fmt(d.dep)}`}}
- const L=m.locs||[];const light=kind(m.id)==='light';
+ const L=[];const light=kind(m.id)==='light';if(light)continue;m.trac='W';  // seules les rames comptent : pas de machines ni de traction
  if(light){if(!L.length)out.push({...m,id:m.id+' (machine)',len:S.loc,trac:'E',note:'machine seule, numéro inconnu'})}
  else out.push(L.length?{...m,trac:'W'}:{...m});
  L.forEach((l,i)=>{const ld=m0.dep==null?(peek(DEP_SITE).deps||[]).filter(d=>d.dep>m.arr&&(d.locs||[]).map(nid).includes(nid(l))).sort((x,y)=>x.dep-y.dep)[0]:null;
@@ -422,7 +422,7 @@ function simulate(){
   (st.tracks||[]).forEach(t=>tr[t.id]={t,seq:[],site:k});
   G_HS.push(...(st.hs||[]));
   (st.present||[]).forEach(p=>{if(!tr[p.track]||isLoc(p))return;  // les machines de la situation ne sont pas prises en compte
-  const a=p.dep==null?AD[k+'|'+p.id]:null;const to=a?(tr[p.track].t.type==='imp'?'C':a.to):p.to;const o={...p,dep:p.dep??(a?a.dep:null),to,from:to,auto:a?a.why:'',present:true,site:k,uid:k+'|p|'+p.id};tr[p.track].seq.push(o);where[o.uid]=p.track;if(o.dep!=null&&o.dep<S.start-5*6e4){overdue.push([k,`${p.id} : départ prévu ${fmt(o.dep)} dépassé, toujours sur la voie ${p.track}`]);o.dep=null}
+  const a=p.dep==null?AD[k+'|'+p.id]:null;const to=a?(tr[p.track].t.type==='imp'?'C':a.to):p.to;const o={...p,dep:p.dep??(a?a.dep:null),to,from:to,auto:a?a.why:'',present:true,site:k,uid:k+'|p|'+p.id};o.trac='W';tr[p.track].seq.push(o);where[o.uid]=p.track;if(o.dep!=null&&o.dep<S.start-5*6e4){overdue.push([k,`${p.id} : départ prévu ${fmt(o.dep)} dépassé, toujours sur la voie ${p.track}`]);o.dep=null}
    if(o.dep!=null)ev.push({t:o.dep,k:0,id:o.uid})});
   MV=MV.concat(expand(st,k))}
  /* une arrivée déjà passée est censée être dans la situation actuelle : on ne la replace plus sur les voies */
@@ -477,7 +477,7 @@ function drawOn(svg,sk){const ST=peek(sk),TR=ST.tracks||[],SIDE=SITES[sk].sides,
  let h=`<text x="${padL}" y="18" fill="#cfe5dc" font-size="13">◂ ${esc(SIDE.C)}</text><text x="${W-padR}" y="18" fill="#cfe5dc" font-size="13" text-anchor="end">${esc(SIDE.N)} ▸</text>`;
  TR.forEach((t,r)=>{const y=top+rowH*r+rowH*0.62,x0=padL,x1=padL+t.len*sc;
   h+=`<text x="${padL-10}" y="${y+5}" fill="#fff" font-size="15" font-weight="600" text-anchor="end">${esc(t.id)}</text>`;
-  const el=t.elec==='oui'?t.len:t.elec==='part'?Math.min(t.elen,t.len):0;
+  const el=0;
   if(el)h+=`<line x1="${x0}" y1="${y-22}" x2="${x0+el*sc}" y2="${y-22}" stroke="#e6f5c8" stroke-width="1.5" stroke-dasharray="6 5"/>`;
   const hsNow=HS.find(q=>q.track===t.id&&q.from<=viewT&&q.to>viewT);
   h+=`<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="${hsNow?'#ff6f59':'#7fb3a4'}" stroke-width="3" stroke-linecap="round" ${hsNow?'stroke-dasharray="8 6"':''}/>`;
@@ -517,16 +517,14 @@ function renderProp(){
 function renderSit(){
  const keep=$('pTr').value;$('pTr').innerHTML=S.tracks.map(t=>`<option>${esc(t.id)}</option>`).join('');if(keep&&S.tracks.some(t=>t.id===keep))$('pTr').value=keep;
  $('sitList').innerHTML=S.tracks.map(t=>{const ps=S.present.filter(p=>p.track===t.id&&!isLoc(p));
-  return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:18px 0 6px"><h3 style="margin:0">Voie ${esc(t.id)} <span class="small">· ${ps.length} engin${ps.length>1?'s':''} · ${Math.max(0,Math.round(t.len-used(ps)))} m libres</span></h3><button class="ic" type="button" data-addon="${esc(t.id)}">+ Ajouter sur la ${esc(t.id)}</button></div>`+(ps.length?`<table class="stack"><thead><tr><th>Ordre</th><th>Train</th><th class="num">Long.</th><th>Traction</th><th>Départ</th><th>Sort vers</th><th></th></tr></thead><tbody>${ps.map((p,i)=>`<tr><td>${i+1}${i===0?` <span class="small">(côté ${esc(SIDE.C)})</span>`:''}</td><td><b>${esc(p.id)}</b>${p.note?`<div class="small">${esc(p.note)}</div>`:''}</td><td class="num">${p.len} m</td><td>${TR[p.trac]||''}</td><td><input type="datetime-local" data-dep="${esc(p.id)}" value="${p.dep!=null?dtl(p.dep):''}" aria-label="Départ de ${esc(p.id)}" style="min-width:200px">${p.dep==null&&R.AD&&R.AD[siteId()+'|'+p.id]?`<div class="small">Prévu : ${esc(R.AD[siteId()+'|'+p.id].why)}</div>`:''}</td><td>${SIDE[p.to]}</td><td style="white-space:nowrap"><button class="ic" data-up="${esc(p.id)}" aria-label="Vers Charleroi">◂</button> <button class="ic" data-dn="${esc(p.id)}" aria-label="Vers Namur">▸</button> <button class="ic" data-rp="${esc(p.id)}">Retirer</button></td></tr>`).join('')}</tbody></table>`:'<p class="small">Voie libre.</p>')}).join('')}
+  return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:18px 0 6px"><h3 style="margin:0">Voie ${esc(t.id)} <span class="small">· ${ps.length} engin${ps.length>1?'s':''} · ${Math.max(0,Math.round(t.len-used(ps)))} m libres</span></h3><button class="ic" type="button" data-addon="${esc(t.id)}">+ Ajouter sur la ${esc(t.id)}</button></div>`+(ps.length?`<table class="stack"><thead><tr><th>Ordre</th><th>Train</th><th class="num">Long.</th><th>Départ</th><th>Sort vers</th><th></th></tr></thead><tbody>${ps.map((p,i)=>`<tr><td>${i+1}${i===0?` <span class="small">(côté ${esc(SIDE.C)})</span>`:''}</td><td><b>${esc(p.id)}</b>${p.note?`<div class="small">${esc(p.note)}</div>`:''}</td><td class="num">${p.len} m</td><td><input type="datetime-local" data-dep="${esc(p.id)}" value="${p.dep!=null?dtl(p.dep):''}" aria-label="Départ de ${esc(p.id)}" style="min-width:200px">${p.dep==null&&R.AD&&R.AD[siteId()+'|'+p.id]?`<div class="small">Prévu : ${esc(R.AD[siteId()+'|'+p.id].why)}</div>`:''}</td><td>${SIDE[p.to]}</td><td style="white-space:nowrap"><button class="ic" data-up="${esc(p.id)}" aria-label="Vers Charleroi">◂</button> <button class="ic" data-dn="${esc(p.id)}" aria-label="Vers Namur">▸</button> <button class="ic" data-rp="${esc(p.id)}">Retirer</button></td></tr>`).join('')}</tbody></table>`:'<p class="small">Voie libre.</p>')}).join('')}
 function renderMov(){
  const ms=[...S.moves].sort((a,b)=>(a.arr??0)-(b.arr??0));
- $('movBody').innerHTML=ms.length?ms.map(m=>`<tr><td><b>${esc(m.id)}</b></td><td class="t">${fmt(m.arr)}</td><td class="t">${fmt(m.dep)}</td><td class="num">${m.len} m</td><td>${m.locs?.length?'Rame sans loc':TR[m.trac]}</td><td>${SIDE[m.from]} → ${SIDE[m.to]}</td><td><input data-locs="${esc(m.id)}" value="${esc((m.locs||[]).join(', '))}" placeholder="aucune" aria-label="Machines de ${esc(m.id)}" style="min-width:120px"></td><td><button class="ic" data-rm="${esc(m.id)}">Retirer</button></td></tr>`).join(''):'<tr><td colspan="8" class="small">Aucun train.</td></tr>'}
+ $('movBody').innerHTML=ms.length?ms.map(m=>`<tr><td><b>${esc(m.id)}</b></td><td class="t">${fmt(m.arr)}</td><td class="t">${fmt(m.dep)}</td><td class="num">${m.len} m</td><td>${SIDE[m.from]} → ${SIDE[m.to]}</td><td><button class="ic" data-rm="${esc(m.id)}">Retirer</button></td></tr>`).join(''):'<tr><td colspan="6" class="small">Aucun train.</td></tr>'}
 function renderTr(){
  $('trBody').innerHTML=S.tracks.map((t,i)=>`<tr><td><b>${esc(t.id)}</b></td><td>${esc(t.fx)}</td><td><input data-i="${i}" data-f="len" inputmode="decimal" value="${t.len}"></td>
  <td><select data-i="${i}" data-f="type"><option value="trav"${t.type==='trav'?' selected':''}>Traversante</option><option value="imp"${t.type==='imp'?' selected':''}>Impasse (sortie ${esc(SIDE.C)})</option></select></td>
- <td><select data-i="${i}" data-f="elec"><option value="oui"${t.elec==='oui'?' selected':''}>Oui</option><option value="part"${t.elec==='part'?' selected':''}>Partielle</option><option value="non"${t.elec==='non'?' selected':''}>Non</option></select></td>
- <td><input data-i="${i}" data-f="elen" inputmode="decimal" value="${t.elen}" ${t.elec!=='part'?'disabled':''}></td>
- <td><select data-i="${i}" data-f="pref"><option value="">Aucune</option><option value="E"${t.pref==='E'?' selected':''}>Locs électriques (6 chiffres)</option><option value="D"${t.pref==='D'?' selected':''}>Locs diesel (4 chiffres)</option></select></td></tr>`).join('');
+</tr>`).join('');
  $('marg').value=S.margin;$('locL').value=S.loc;
  const kh=$('hsTr').value;$('hsTr').innerHTML=S.tracks.map(t=>`<option>${esc(t.id)}</option>`).join('');if(kh)$('hsTr').value=kh;
  const hs=[...(S.hs||[])].sort((a,b)=>a.from-b.from);
@@ -537,9 +535,9 @@ function siteTexts(){
  document.querySelectorAll('.sideSel').forEach(el=>{el.options[0].text=SIDE.C;el.options[1].text=SIDE.N});
  document.querySelectorAll('.sC').forEach(el=>el.textContent=SIDE.C);document.querySelectorAll('.sN').forEach(el=>el.textContent=SIDE.N);
  const E=prefNames('E'),D=prefNames('D');
- $('ruleTxt').textContent=`Numéros à 6 chiffres = HLE${E.length?' ('+joinEt(E)+')':''}, 5 chiffres = train, 4 chiffres = HLD (${D.length?joinEt(D)+' ':''}côté ${SIDE[SITE.dSide]}).`;
+ $('ruleTxt').textContent='';const _unused=`Numéros à 6 chiffres = HLE${E.length?' ('+joinEt(E)+')':''}, 5 chiffres = train, 4 chiffres = HLD (${D.length?joinEt(D)+' ':''}côté ${SIDE[SITE.dSide]}).`;
  $('locHint').textContent='La loc est garée à part'+(E.length?` (6 chiffres → ${joinEt(E)})`:'');
- $('thElen').textContent=`Électrifiée sur (m, côté ${SIDE.C})`;
+
  $('site').innerHTML=Object.entries(SITES).map(([k,v])=>`<option value="${k}"${v===SITE?' selected':''}>${esc(v.name)}</option>`).join('');
  document.title='Garage des trains – '+SITE.name;document.querySelectorAll('.figt').forEach(b=>b.setAttribute('aria-current',b.dataset.site===siteId()))}
 function render(){siteTexts();simulate();setSlider();draw();renderProp();renderSit();renderMov();renderTr();if(typeof renderShare==='function')renderShare();if(typeof renderDeps==='function')renderDeps();if(typeof renderRegs==='function')renderRegs()}
@@ -570,7 +568,7 @@ $('sitList').addEventListener('click',e=>{const b=e.target.closest('button');if(
  if(b.dataset.rp)S.present.splice(i,1);else{const tk=S.present[i].track,dir=b.dataset.up?-1:1;let j=i+dir;while(j>=0&&j<S.present.length&&S.present[j].track!==tk)j+=dir;if(j>=0&&j<S.present.length)[S.present[i],S.present[j]]=[S.present[j],S.present[i]]}all()});
 $('mAdd').addEventListener('click',()=>{const id=$('mId').value.trim();if(!id||!$('mArr').value){(!id?$('mId'):$('mArr')).focus();return}
  const arr=parseT($('mArr').value);const L=num($('mLen').value);const m=applyKind({id:uniq(id),arr,dep:$('mDep').value?parseT($('mDep').value,arr):null,len:L,trac:$('mTrac').value,from:$('mFrom').value,to:$('mTo').value},!!L);m.locs=splitLocs($('mLoc').value);S.moves.push(m);
- ['mId','mArr','mDep','mLen','mLoc'].forEach(k=>$(k).value='');all()});
+ ['mId','mArr','mDep','mLen'].forEach(k=>$(k).value='');all()});
 $('movBody').addEventListener('click',e=>{const id=e.target.dataset?.rm;if(id!=null){S.moves=S.moves.filter(m=>m.id!==id);all()}});
 $('movBody').addEventListener('change',e=>{const id=e.target.dataset?.locs;if(id==null)return;const m=S.moves.find(x=>x.id===id);if(m){m.locs=splitLocs(e.target.value);all()}});
 $('clearM').addEventListener('click',()=>{S.moves=[];all()});
@@ -641,7 +639,7 @@ $('file').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)re
 
 ['pDep','mArr','mDep','hsFrom','hsTo'].forEach(k=>$(k).addEventListener('focus',e=>{if(!e.target.value){const src=k==='mDep'&&$('mArr').value?new Date($('mArr').value).getTime():k==='hsTo'&&$('hsFrom').value?new Date($('hsFrom').value).getTime()+8*36e5:S.start;e.target.value=dtl(src)}}));
 function hint(inp,tracSel,lenInp,out){inp.addEventListener('input',()=>{const k=kind(inp.value.split(/[,;+]/)[0]);out.textContent=k?KIND[k]+(k==='locE'?(prefNames('E').length?` → ${joinEt(prefNames('E'))} de préférence`:''):k==='locD'?` → ${prefNames('D').length?joinEt(prefNames('D'))+' ':''}côté ${SIDE[SITE.dSide]} de préférence`:''):'';if(k==='locE')tracSel.value='E';if(k==='locD')tracSel.value='D';lenInp.placeholder=k==='train'?'400':k?String(S.loc):lenInp.placeholder})}
-hint($('pId'),$('pTrac'),$('pLen'),$('pKind'));hint($('mId'),$('mTrac'),$('mLen'),$('mKind'));
+
 /* ---------- lecture des messages Teams ---------- */
 /* Vocabulaire : FCL = Châtelet, LNC = Monceau, FCR = côté Charleroi, FNR = côté Namur ; à Monceau côté Roux / côté Charleroi.
    hg/hgs/wagons = wagons (20 m chacun), HLE/vectron = loc électrique, HLD/diesel = loc diesel, DA = dienst auto (parking, ignoré).
@@ -863,7 +861,7 @@ function renderDepDraft(){const box=$('rcOut');if(!DEPDRAFT){box.innerHTML='';re
   <td><input data-rc="${i}" data-f="locs" value="${esc((d.locs||[]).join(', '))}" style="min-width:100px"></td></tr>`).join('')}</tbody></table></div>`+rcAddRow()}
 const rcAddRow=()=>`<div class="row"><button id="rcPlus" type="button">+ Ajouter une ligne</button><button class="pri" id="rcSave" type="button">Enregistrer les départs</button><button id="rcCancel" type="button">Annuler</button></div>`;
 function renderDeps(){const st=peek(DEP_SITE),deps=(st.deps||[]).filter(d=>d.dep>Date.now()-6*36e5).sort((a,b)=>a.dep-b.dep);autoDeps();
- $('depBody').innerHTML=deps.length?deps.map(d=>`<tr><td><b>${esc(d.num)}</b><div class="small">${esc(d.client||'')}</div></td><td>${esc(d.dest||'')} <span class="small">(côté ${esc(SITES.chatelet.sides[d.side||sideFor(d.dest,'chatelet')])})</span></td><td class="t">${fmt(d.dep)}</td><td>${esc((d.locs||[]).join(', '))}</td><td>${d._found?'<span class="pill ok">sur les voies</span>':'<span class="small">pas encore sur les voies</span>'}</td><td><button class="ic" data-deprm="${esc(d.num+'|'+d.dep)}">Retirer</button></td></tr>`).join(''):'<tr><td colspan="6" class="small">Aucun départ prévu.</td></tr>';
+ $('depBody').innerHTML=deps.length?deps.map(d=>`<tr><td><b>${esc(d.num)}</b><div class="small">${esc(d.client||'')}</div></td><td>${esc(d.dest||'')} <span class="small">(côté ${esc(SITES.chatelet.sides[d.side||sideFor(d.dest,'chatelet')])})</span></td><td class="t">${fmt(d.dep)}</td><td>${d._found?'<span class="pill ok">sur les voies</span>':'<span class="small">pas encore sur les voies</span>'}</td><td><button class="ic" data-deprm="${esc(d.num+'|'+d.dep)}">Retirer</button></td></tr>`).join(''):'<tr><td colspan="5" class="small">Aucun départ prévu.</td></tr>';
  if(document.activeElement!==$('aliasIn'))$('aliasIn').value=st.alias??DEF_ALIAS}
 function saveDepsTo(fn){const k=DEP_SITE;if(SITES[k]===SITE){fn(S);all()}else{const st=peek(k);fn(st);try{localStorage.setItem(SITES[k].key,JSON.stringify(st))}catch(e){}window.FaisceauApp?.onLocalChange?.(k);all()}}
 $('depBody').addEventListener('click',e=>{const k=e.target.dataset?.deprm;if(!k)return;const[num,dep]=k.split('|');saveDepsTo(st=>{st.deps=(st.deps||[]).filter(d=>!(d.num===num&&String(d.dep)===dep))})});
@@ -875,7 +873,7 @@ $('dAdd').addEventListener('click',()=>{const num=$('dNum').value.replace(/\D/g,
  if(!isFinite(dep)){$('dMsg').textContent='Indique la date et l’heure de départ.';$('dDep').focus();return}
  const d={num,client:$('dClient').value.trim(),dest:$('dDest').value.trim(),side:$('dSide').value,dep,locs:$('dLocs').value.split(/[,;\s]+/).map(nid).filter(Boolean),on:true};
  saveDepsTo(st=>{st.deps=[...(st.deps||[]).filter(x=>!(x.num===d.num&&Math.abs(x.dep-d.dep)<12*36e5)),d]});
- $('dMsg').textContent=`Départ ${num} ajouté (${fmt(dep)}).`;['dNum','dClient','dDest','dDep','dLocs'].forEach(k=>$(k).value='')});
+ $('dMsg').textContent=`Départ ${num} ajouté (${fmt(dep)}).`;['dNum','dClient','dDest','dDep'].forEach(k=>$(k).value='')});
 
 /* ---------- trains réguliers : écran ---------- */
 const JR=[['1','L'],['2','M'],['3','M'],['4','J'],['5','V'],['6','S'],['0','D']];
