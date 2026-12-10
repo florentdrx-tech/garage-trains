@@ -104,6 +104,7 @@ pre,.scroll{overflow-x:auto}
 .box{background:var(--zone);border:1px solid var(--line);border-radius:12px;padding:14px;margin:14px 0}
 .ic{min-height:36px;padding:0 10px}
 .croprow td{border-bottom:0;padding-top:14px}@media(max-width:600px){.stack tr.croprow td{padding-inline-start:0}.stack tr.croprow td::before{display:none}}
+.regcard{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;background:var(--zone)}.days{display:flex;flex-wrap:wrap;gap:6px}.days label{display:flex;align-items:center;gap:4px;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:4px 8px;background:var(--bg)}.days input{width:18px;min-height:18px}.skipped td{opacity:.5;text-decoration:line-through}.skipped td:last-child{opacity:1;text-decoration:none}
 .dayrow td{background:var(--zone);font-weight:700;font-family:"Inter Tight",Inter,sans-serif;font-size:17px;padding:10px 8px;border-bottom:2px solid var(--acc)}
 @media(max-width:600px){.stack tr.dayrow td{padding-inline-start:8px}.stack tr.dayrow td::before{display:none}}
 .tm{border-top:1px solid var(--line);padding:10px 0;display:flex;flex-direction:column;gap:4px}.tm .pill{margin:2px 0}.ck{display:flex;gap:8px;align-items:center;color:var(--ink)}.ck input{width:20px;min-height:20px}
@@ -115,6 +116,7 @@ pre,.scroll{overflow-x:auto}
   <button role="tab" data-p="prop" aria-selected="true">Propositions</button>
   <button role="tab" data-p="sit">Situation actuelle</button>
   <button role="tab" data-p="mov">Arrivées / départs</button>
+  <button role="tab" data-p="regs">Réguliers</button>
   <button role="tab" data-p="voies">Voies</button>
   <button role="tab" data-p="share">Équipe</button>
 </nav>
@@ -246,6 +248,16 @@ pre,.scroll{overflow-x:auto}
   <p class="small" id="shLast"></p>
 </div>
 
+<div class="pane" id="regs">
+  <h2>Trains réguliers</h2>
+  <p class="hint">Ces trains sont ajoutés automatiquement aux arrivées, chaque jour prévu. Un passage peut être supprimé pour un seul jour sans toucher aux autres.</p>
+  <h3>Prochains passages</h3>
+  <div class="scroll"><table class="stack"><thead><tr><th>Jour</th><th>Train</th><th>Arrivée</th><th>Départ</th><th></th></tr></thead><tbody id="regNext"></tbody></table></div>
+  <h3 style="margin-top:24px">Règles</h3>
+  <div id="regList"></div>
+  <div class="row"><button id="regAdd" type="button">+ Ajouter un train régulier</button></div>
+</div>
+
 <div class="pane" id="voies">
   <h2>Configuration des voies</h2>
   <p class="hint">Les longueurs et l'électrification ci-dessous sont des valeurs de départ à vérifier : remplace-les par les longueurs utiles réelles.</p>
@@ -370,7 +382,25 @@ function swapPlan(moves){const plan={};
   const src=moves.filter(m=>m.id===r.from&&m.arr!=null&&m.arr<s.arr).sort((a,b)=>b.arr-a.arr)[0];
   if(src)(src.locs||[]).filter(l=>kind(l)==='locE').forEach(l=>{plan[src.id+'|'+src.arr+'|'+l]={dep:s.dep-6e5,note:`repart avec le ${s.id} à ${fmt(s.dep)}`}})}
  return plan}
-function expand(st,sk){const out=[],used=new Set(),SW=swapPlan(st.moves||[]);for(const m0 of st.moves||[]){const m={...m0};
+/* trains réguliers : rotation hebdomadaire (jours 0 = dimanche … 6 = samedi), arrivée et départ à heure fixe */
+const DEF_REGS=[
+ {id:'r1',num:'47542',days:[1,2,3,4,5],arr:'13:30',dep:'14:30',plus:0,from:'N',to:'N',len:400},
+ {id:'r2',num:'47543',days:[1,2,3,4,5],arr:'19:10',dep:'21:20',plus:0,from:'N',to:'N',len:400},
+ {id:'r3',num:'47542',days:[6],arr:'13:10',dep:'07:11',plus:1,from:'N',to:'N',len:400},
+ {id:'r4',num:'47543',days:[0],arr:'11:20',dep:'20:40',plus:0,from:'N',to:'N',len:400}];
+const dkey=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function regOccurrences(st,from,to){const regs=st.regs||DEF_REGS,skips=new Set(st.skips||[]),out=[];
+ const d0=new Date(from);d0.setHours(0,0,0,0);
+ for(let t=d0.getTime();t<=to;t+=864e5){const day=new Date(t);day.setHours(0,0,0,0);const wd=day.getDay();
+  for(const r of regs){if(!(r.days||[]).includes(wd)||!/^\d{5}$/.test(r.num||''))continue;
+   const[ah,am]=(r.arr||'00:00').split(':').map(Number),[dh,dmi]=(r.dep||'00:00').split(':').map(Number);
+   const arr=new Date(day.getFullYear(),day.getMonth(),day.getDate(),ah,am).getTime();
+   let dep=new Date(day.getFullYear(),day.getMonth(),day.getDate(),dh,dmi).getTime()+(+r.plus||0)*864e5;if(dep<=arr)dep+=864e5;
+   const key=r.id+'|'+dkey(arr);out.push({key,skipped:skips.has(key),rule:r,m:{id:r.num,arr,dep,len:+r.len||400,est:!r.len,trac:'W',from:r.from||'N',to:r.to||'N',locs:[],reg:true,client:r.client||''}})}}
+ return out}
+function expand(st,sk){const out=[],used=new Set(),SW=swapPlan(st.moves||[]);
+ const regMoves=sk===DEP_SITE?regOccurrences(st,S.start-864e5,S.start+8*864e5).filter(o=>!o.skipped).map(o=>o.m).filter(m=>!(st.moves||[]).some(x=>x.id===m.id&&Math.abs((x.arr||0)-m.arr)<3*36e5)):[];
+ for(const m0 of [...(st.moves||[]),...regMoves]){const m={...m0};
  if(m.dep==null&&m.arr!=null){const d=planDep([m.id],m.client,m.arr,used);if(d){m.dep=d.dep;m.to=sk==='monceau'?'N':(d.side||sideFor(d.dest,sk));m.planNote=`part ${d.num} → ${d.dest} ${fmt(d.dep)}`}}
  const L=m.locs||[];const light=kind(m.id)==='light';
  if(light){if(!L.length)out.push({...m,id:m.id+' (machine)',len:S.loc,trac:'E',note:'machine seule, numéro inconnu'})}
@@ -423,7 +453,7 @@ function simulate(){
    if(!ok.length){r0.notes.push('Aucune voie possible : '+c.map(r=>`${r.k} ${r.ko}`).join(' ; '));alert(home,`${fmt(e.t)} · ${m.id} : aucune voie libre`)}
    else{const b=ok[0],x=b.x,T=tr[b.k].t,sd=SITES[b.sk].sides,ds=SITES[b.sk].dSide;
     T&&(tr[b.k].seq=b.ns);where[m.uid]=b.k;Object.assign(r0,{track:b.k,site:b.sk,free:b.free,alt:ok[1]?.k||null,from:x.from});
-    if(m.lightOf)r0.notes.push(`Arrive en machine seule (${m.lightOf})`);if(m.swapNote)r0.notes.push(m.swapNote);if(m.parent)r0.notes.push(`Dételée du ${m.parent}`+(follow?` : suit sa rame à ${SITES[b.sk].name}`:''));
+    if(m.reg)r0.notes.push('Train régulier');if(m.lightOf)r0.notes.push(`Arrive en machine seule (${m.lightOf})`);if(m.swapNote)r0.notes.push(m.swapNote);if(m.parent)r0.notes.push(`Dételée du ${m.parent}`+(follow?` : suit sa rame à ${SITES[b.sk].name}`:''));
     if(moved){r0.notes.push(`Pas de place à ${SITES[home].name} le ${fmt(e.t)} → garé à ${SITES[b.sk].name}`);alert(home,`${fmt(e.t)} · ${m.id} envoyé à ${SITES[b.sk].name} (voie ${b.k}) : plus de place à ${SITES[home].name}`)}
     if(b.d>0)r0.notes.push(`Ordre de sortie non respecté sur la ${b.k} : manœuvre probable`);
     if(x.trac==='E'&&T.elec==='part')r0.notes.push(`Garer sous la partie électrifiée, côté ${sd.C}`);
@@ -512,7 +542,7 @@ function siteTexts(){
  $('thElen').textContent=`Électrifiée sur (m, côté ${SIDE.C})`;
  $('site').innerHTML=Object.entries(SITES).map(([k,v])=>`<option value="${k}"${v===SITE?' selected':''}>${esc(v.name)}</option>`).join('');
  document.title='Garage des trains – '+SITE.name;document.querySelectorAll('.figt').forEach(b=>b.setAttribute('aria-current',b.dataset.site===siteId()))}
-function render(){siteTexts();simulate();setSlider();draw();renderProp();renderSit();renderMov();renderTr();if(typeof renderShare==='function')renderShare();if(typeof renderDeps==='function')renderDeps()}
+function render(){siteTexts();simulate();setSlider();draw();renderProp();renderSit();renderMov();renderTr();if(typeof renderShare==='function')renderShare();if(typeof renderDeps==='function')renderDeps();if(typeof renderRegs==='function')renderRegs()}
 function all(){save();render()}
 
 /* ---------- événements ---------- */
@@ -846,6 +876,35 @@ $('dAdd').addEventListener('click',()=>{const num=$('dNum').value.replace(/\D/g,
  const d={num,client:$('dClient').value.trim(),dest:$('dDest').value.trim(),side:$('dSide').value,dep,locs:$('dLocs').value.split(/[,;\s]+/).map(nid).filter(Boolean),on:true};
  saveDepsTo(st=>{st.deps=[...(st.deps||[]).filter(x=>!(x.num===d.num&&Math.abs(x.dep-d.dep)<12*36e5)),d]});
  $('dMsg').textContent=`Départ ${num} ajouté (${fmt(dep)}).`;['dNum','dClient','dDest','dDep','dLocs'].forEach(k=>$(k).value='')});
+
+/* ---------- trains réguliers : écran ---------- */
+const JR=[['1','L'],['2','M'],['3','M'],['4','J'],['5','V'],['6','S'],['0','D']];
+function regState(){return peek(DEP_SITE)}
+function saveRegs(fn){saveDepsTo(st=>{if(!st.regs)st.regs=JSON.parse(JSON.stringify(DEF_REGS));fn(st)})}
+function renderRegs(){const st=regState(),regs=st.regs||DEF_REGS;
+ const sd=SITES.chatelet.sides,opt=v=>`<option value="C"${v==='C'?' selected':''}>${esc(sd.C)}</option><option value="N"${v==='N'?' selected':''}>${esc(sd.N)}</option>`;
+ const occ=regOccurrences(st,Date.now()-2*36e5,Date.now()+7*864e5).filter(o=>o.m.dep>Date.now()-2*36e5).sort((a,b)=>a.m.arr-b.m.arr);
+ let last=null;
+ $('regNext').innerHTML=occ.length?occ.map(o=>{const dk=dkey(o.m.arr),head=dk!==last?`<tr class="dayrow"><td colspan="5" data-l="">${esc(dayTitle(o.m.arr))}</td></tr>`:'';last=dk;
+  return head+`<tr class="${o.skipped?'skipped':''}"><td>${esc(JOURS[new Date(o.m.arr).getDay()])}</td><td><b>${esc(o.m.id)}</b></td><td class="t">${fmt(o.m.arr)}</td><td class="t">${fmt(o.m.dep)}</td><td><button class="ic" data-skip="${esc(o.key)}">${o.skipped?'Rétablir':'Supprimer ce jour'}</button></td></tr>`}).join(''):'<tr><td colspan="5" class="small">Aucun passage prévu cette semaine.</td></tr>';
+ $('regList').innerHTML=regs.map((r,i)=>`<div class="regcard">
+  <div class="grid">
+   <div><label>Train</label><input data-reg="${i}" data-f="num" value="${esc(r.num)}" inputmode="numeric"></div>
+   <div><label>Heure d’arrivée</label><input type="time" data-reg="${i}" data-f="arr" value="${esc(r.arr)}"></div>
+   <div><label>Heure de départ</label><input type="time" data-reg="${i}" data-f="dep" value="${esc(r.dep)}"></div>
+   <div><label>Jour du départ</label><select data-reg="${i}" data-f="plus"><option value="0"${+r.plus===0?' selected':''}>le même jour</option><option value="1"${+r.plus===1?' selected':''}>le lendemain</option><option value="2"${+r.plus===2?' selected':''}>2 jours après</option></select></div>
+   <div><label>Arrive de</label><select data-reg="${i}" data-f="from">${opt(r.from)}</select></div>
+   <div><label>Repart vers</label><select data-reg="${i}" data-f="to">${opt(r.to)}</select></div>
+   <div><label>Longueur (m)</label><input data-reg="${i}" data-f="len" inputmode="decimal" value="${esc(r.len||'')}"></div>
+  </div>
+  <div class="days" style="margin-top:8px">${JR.map(([v,l])=>`<label><input type="checkbox" data-reg="${i}" data-day="${v}" ${(r.days||[]).includes(+v)?'checked':''}>${l}</label>`).join('')}
+   <button class="ic" data-regrm="${i}" type="button" style="margin-left:auto">Supprimer la règle</button></div></div>`).join('')}
+$('regNext').addEventListener('click',e=>{const k=e.target.dataset?.skip;if(!k)return;saveRegs(st=>{const s2=new Set(st.skips||[]);s2.has(k)?s2.delete(k):s2.add(k);const lim=dkey(Date.now()-3*864e5);st.skips=[...s2].filter(x=>x.split('|')[1]>=lim)})});
+$('regList').addEventListener('change',e=>{const d=e.target.dataset;if(d.reg==null)return;const i=+d.reg,el=e.target;saveRegs(st=>{const r=st.regs[i];if(!r)return;
+ if(d.day!=null){const v=+d.day;r.days=el.checked?[...new Set([...(r.days||[]),v])]:(r.days||[]).filter(x=>x!==v)}
+ else if(d.f==='len'||d.f==='plus')r[d.f]=num(el.value);else r[d.f]=el.value.trim()})});
+$('regList').addEventListener('click',e=>{const i=e.target.dataset?.regrm;if(i==null)return;saveRegs(st=>{st.regs.splice(+i,1)})});
+$('regAdd').addEventListener('click',()=>saveRegs(st=>{st.regs.push({id:'r'+Date.now(),num:'',days:[1,2,3,4,5],arr:'12:00',dep:'13:00',plus:0,from:'N',to:'N',len:400})}));
 
 /* ---------- pont avec la synchronisation (sync.js) ---------- */
 window.FaisceauApp=Object.assign(window.FaisceauApp||{},{
