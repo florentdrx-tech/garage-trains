@@ -105,6 +105,10 @@ pre,.scroll{overflow-x:auto}
 .ic{min-height:36px;padding:0 10px}
 .croprow td{border-bottom:0;padding-top:14px}@media(max-width:600px){.stack tr.croprow td{padding-inline-start:0}.stack tr.croprow td::before{display:none}}
 .regcard{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;background:var(--zone)}.days{display:flex;flex-wrap:wrap;gap:6px}.days label{display:flex;align-items:center;gap:4px;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:4px 8px;background:var(--bg)}.days input{width:18px;min-height:18px}.skipped td{opacity:.5;text-decoration:line-through}.skipped td:last-child{opacity:1;text-decoration:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 16px}.chips button{border-radius:99px;min-height:40px}.chips button[aria-selected=true]{background:var(--green);color:#fff;border-color:var(--green)}
+details.reggroup{border:1px solid var(--line);border-radius:12px;margin:10px 0;background:var(--bg)}details.reggroup>summary{padding:12px 14px;font:600 18px "Inter Tight",Inter,sans-serif;cursor:pointer}details.reggroup>div{padding:0 12px 6px}
+details.regcard>summary{cursor:pointer;font-weight:600;list-style-position:inside}details.regcard[open]>summary{margin-bottom:10px}
+.passday{font:700 16px "Inter Tight",Inter,sans-serif;margin:14px 0 4px;padding-bottom:4px;border-bottom:2px solid var(--acc)}.pass{display:flex;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}.pass b{min-width:54px}.pass .t{flex:1}.pass.skipped b,.pass.skipped .t{opacity:.5;text-decoration:line-through}
 .dayrow td{background:var(--zone);font-weight:700;font-family:"Inter Tight",Inter,sans-serif;font-size:17px;padding:10px 8px;border-bottom:2px solid var(--acc)}
 @media(max-width:600px){.stack tr.dayrow td{padding-inline-start:8px}.stack tr.dayrow td::before{display:none}}
 .tm{border-top:1px solid var(--line);padding:10px 0;display:flex;flex-direction:column;gap:4px}.tm .pill{margin:2px 0}.ck{display:flex;gap:8px;align-items:center;color:var(--ink)}.ck input{width:20px;min-height:20px}
@@ -251,8 +255,9 @@ pre,.scroll{overflow-x:auto}
 <div class="pane" id="regs">
   <h2>Trains réguliers</h2>
   <p class="hint">Ces trains sont ajoutés automatiquement aux arrivées, chaque jour prévu. Un passage peut être supprimé pour un seul jour sans toucher aux autres.</p>
+  <div class="chips" id="regTabs" role="tablist" aria-label="Choisir un train"></div>
   <h3>Prochains passages</h3>
-  <div class="scroll"><table class="stack"><thead><tr><th>Jour</th><th>Train</th><th>Arrivée</th><th>Départ</th><th></th></tr></thead><tbody id="regNext"></tbody></table></div>
+  <div id="regNext"></div>
   <h3 style="margin-top:24px">Règles</h3>
   <div id="regList"></div>
   <div class="row"><button id="regAdd" type="button">+ Ajouter un train régulier</button></div>
@@ -879,13 +884,17 @@ $('dAdd').addEventListener('click',()=>{const num=$('dNum').value.replace(/\D/g,
 const JR=[['1','L'],['2','M'],['3','M'],['4','J'],['5','V'],['6','S'],['0','D']];
 function regState(){return peek(DEP_SITE)}
 function saveRegs(fn){saveDepsTo(st=>{if(!st.regs)st.regs=JSON.parse(JSON.stringify(DEF_REGS));fn(st)})}
+let REG_F='all';const REG_OPEN=new Set();
+const daysTxt=r=>JR.filter(([v])=>(r.days||[]).includes(+v)).map(([,l])=>l).join(' ')||'aucun jour';
 function renderRegs(){const st=regState(),regs=st.regs||DEF_REGS;
+ const nums=[...new Set(regs.map(r=>r.num).filter(Boolean))].sort();if(REG_F!=='all'&&!nums.includes(REG_F))REG_F='all';
+ $('regTabs').innerHTML=['all',...nums].map(n=>`<button type="button" role="tab" data-regf="${esc(n)}" aria-selected="${REG_F===n}">${n==='all'?'Tous':esc(n)}</button>`).join('');
  const sd=SITES.chatelet.sides,opt=v=>`<option value="C"${v==='C'?' selected':''}>${esc(sd.C)}</option><option value="N"${v==='N'?' selected':''}>${esc(sd.N)}</option>`;
- const occ=regOccurrences(st,Date.now()-2*36e5,Date.now()+7*864e5).filter(o=>o.m.dep>Date.now()-2*36e5).sort((a,b)=>a.m.arr-b.m.arr);
+ const occ=regOccurrences(st,Date.now()-2*36e5,Date.now()+7*864e5).filter(o=>o.m.dep>Date.now()-2*36e5&&(REG_F==='all'||o.m.id===REG_F)).sort((a,b)=>a.m.arr-b.m.arr);
  let last=null;
- $('regNext').innerHTML=occ.length?occ.map(o=>{const dk=dkey(o.m.arr),head=dk!==last?`<tr class="dayrow"><td colspan="5" data-l="">${esc(dayTitle(o.m.arr))}</td></tr>`:'';last=dk;
-  return head+`<tr class="${o.skipped?'skipped':''}"><td>${esc(JOURS[new Date(o.m.arr).getDay()])}</td><td><b>${esc(o.m.id)}</b></td><td class="t">${fmt(o.m.arr)}</td><td class="t">${fmt(o.m.dep)}</td><td><button class="ic" data-skip="${esc(o.key)}">${o.skipped?'Rétablir':'Supprimer ce jour'}</button></td></tr>`}).join(''):'<tr><td colspan="5" class="small">Aucun passage prévu cette semaine.</td></tr>';
- $('regList').innerHTML=regs.map((r,i)=>`<div class="regcard">
+ $('regNext').innerHTML=occ.length?occ.map(o=>{const dk=dkey(o.m.arr),head=dk!==last?`<div class="passday">${esc(dayTitle(o.m.arr))}</div>`:'';last=dk;
+  return head+`<div class="pass${o.skipped?' skipped':''}"><b>${esc(o.m.id)}</b><span class="t">${hm(o.m.arr)} → ${dayDiff(o.m.dep)!==dayDiff(o.m.arr)?fmt(o.m.dep):hm(o.m.dep)}</span><button class="ic" data-skip="${esc(o.key)}">${o.skipped?'Rétablir':'Supprimer ce jour'}</button></div>`}).join(''):'<p class="small">Aucun passage prévu cette semaine.</p>';
+ const card=(r,i)=>`<details class="regcard" data-rid="${esc(r.id)}"${REG_OPEN.has(r.id)?' open':''}><summary>${esc(daysTxt(r))} · ${esc(r.arr)} → ${esc(r.dep)}${+r.plus?` (+${+r.plus} j)`:''}</summary>
   <div class="grid">
    <div><label>Train</label><input data-reg="${i}" data-f="num" value="${esc(r.num)}" inputmode="numeric"></div>
    <div><label>Heure d’arrivée</label><input type="time" data-reg="${i}" data-f="arr" value="${esc(r.arr)}"></div>
@@ -895,14 +904,19 @@ function renderRegs(){const st=regState(),regs=st.regs||DEF_REGS;
    <div><label>Repart vers</label><select data-reg="${i}" data-f="to">${opt(r.to)}</select></div>
    <div><label>Longueur (m)</label><input data-reg="${i}" data-f="len" inputmode="decimal" value="${esc(r.len||'')}"></div>
   </div>
-  <div class="days" style="margin-top:8px">${JR.map(([v,l])=>`<label><input type="checkbox" data-reg="${i}" data-day="${v}" ${(r.days||[]).includes(+v)?'checked':''}>${l}</label>`).join('')}
-   <button class="ic" data-regrm="${i}" type="button" style="margin-left:auto">Supprimer la règle</button></div></div>`).join('')}
+  <div class="days" style="margin:8px 0 6px">${JR.map(([v,l])=>`<label><input type="checkbox" data-reg="${i}" data-day="${v}" ${(r.days||[]).includes(+v)?'checked':''}>${l}</label>`).join('')}
+   <button class="ic" data-regrm="${i}" type="button" style="margin-left:auto">Supprimer la règle</button></div></details>`;
+ const groups=[...new Set(regs.map(r=>r.num||''))].filter(n=>REG_F==='all'||n===REG_F);
+ $('regList').innerHTML=groups.map(n=>{const rs=regs.map((r,i)=>[r,i]).filter(([r])=>(r.num||'')===n);const gid='g:'+n;
+  return `<details class="reggroup" data-rid="${esc(gid)}"${REG_OPEN.has(gid)||REG_F!=='all'?' open':''}><summary>${n?esc(n):'Nouveau train'} <span class="small">· ${rs.length} règle${rs.length>1?'s':''}</span></summary><div>${rs.map(([r,i])=>card(r,i)).join('')}</div></details>`}).join('')}
+$('regTabs').addEventListener('click',e=>{const f=e.target.dataset?.regf;if(f==null)return;REG_F=f;renderRegs()});
+$('regList').addEventListener('toggle',e=>{const id=e.target.dataset?.rid;if(!id)return;e.target.open?REG_OPEN.add(id):REG_OPEN.delete(id)},true);
 $('regNext').addEventListener('click',e=>{const k=e.target.dataset?.skip;if(!k)return;saveRegs(st=>{const s2=new Set(st.skips||[]);s2.has(k)?s2.delete(k):s2.add(k);const lim=dkey(Date.now()-3*864e5);st.skips=[...s2].filter(x=>x.split('|')[1]>=lim)})});
 $('regList').addEventListener('change',e=>{const d=e.target.dataset;if(d.reg==null)return;const i=+d.reg,el=e.target;saveRegs(st=>{const r=st.regs[i];if(!r)return;
  if(d.day!=null){const v=+d.day;r.days=el.checked?[...new Set([...(r.days||[]),v])]:(r.days||[]).filter(x=>x!==v)}
  else if(d.f==='len'||d.f==='plus')r[d.f]=num(el.value);else r[d.f]=el.value.trim()})});
 $('regList').addEventListener('click',e=>{const i=e.target.dataset?.regrm;if(i==null)return;saveRegs(st=>{st.regs.splice(+i,1)})});
-$('regAdd').addEventListener('click',()=>saveRegs(st=>{st.regs.push({id:'r'+Date.now(),num:'',days:[1,2,3,4,5],arr:'12:00',dep:'13:00',plus:0,from:'N',to:'N',len:400})}));
+$('regAdd').addEventListener('click',()=>saveRegs(st=>{const id='r'+Date.now(),n=REG_F==='all'?'':REG_F;REG_OPEN.add(id);REG_OPEN.add('g:'+n);st.regs.push({id,num:n,days:[1,2,3,4,5],arr:'12:00',dep:'13:00',plus:0,from:'N',to:'N',len:400})}));
 
 /* ---------- pont avec la synchronisation (sync.js) ---------- */
 window.FaisceauApp=Object.assign(window.FaisceauApp||{},{
