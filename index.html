@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#00463c">
+<meta name="theme-color" content="#C50014">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Garage trains">
@@ -14,10 +14,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE: poste de commande, sobre et précis. IDEA: le TCO (tableau de contrôle optique) du faisceau.
+/* Thème rouge et blanc (couleurs DB Cargo). VOICE: poste de commande, sobre et précis. IDEA: le TCO (tableau de contrôle optique) du faisceau.
    PICTURE: schéma des voies Charleroi ◂ ▸ Namur avec les trains à l'heure choisie. COLOUR+TYPE: vert profond, blanc, lime-signal, corail pour les alertes ; Inter Tight + Inter.
    LAYOUT: TCO en haut, onglets dessous (propositions, situation, mouvements, voies). */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1714);--ink:light-dark(#10201c,#e8f1ee);--mute:light-dark(#55665f,#9db3ab);--line:light-dark(#d5e2dc,#24362f);--zone:light-dark(#f1f7f4,#12221d);--green:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--acc:light-dark(#00634f,#7fdcbf)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#170708);--ink:light-dark(#1d1d1b,#f7eded);--mute:light-dark(#5f5f5f,#c9aaad);--line:light-dark(#e5e0e0,#3a1c1f);--zone:light-dark(#f7f4f4,#24100f);--green:#C50014;--lime:#ffffff;--coral:#d40015;--acc:light-dark(#C50014,#ff7a86)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
@@ -45,21 +45,21 @@ pre,.scroll{overflow-x:auto}
 .tco{background:var(--green);color:#fff}
 .tco .top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;margin-bottom:14px}
 .tco h1{font-size:clamp(28px,5vw,44px)}
-.tco p{margin:6px 0 0;color:#cfe5dc;max-width:60ch}
+.tco p{margin:6px 0 0;color:#ffe3e6;max-width:60ch}
 .clock{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.viewat{display:flex;flex-direction:column;gap:2px;color:#cfe5dc;font-size:13px}.viewat input{background:#00382f;color:#fff;border-color:#4f8a7c;min-height:40px;color-scheme:dark;width:auto}
+.viewat{display:flex;flex-direction:column;gap:2px;color:#ffe3e6;font-size:13px}.viewat input{background:#9b0010;color:#fff;border-color:#ff8f99;min-height:40px;color-scheme:dark;width:auto}
 .clock b{font:700 32px/1 "Inter Tight",sans-serif;color:var(--lime);font-variant-numeric:tabular-nums;white-space:nowrap}
 .tco input[type=range]{accent-color:var(--lime);background:transparent;border:0;padding:0}
-.tco button{background:transparent;color:#fff;border-color:#4f8a7c}
-.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:#cfe5dc;margin-top:10px}
+.tco button{background:transparent;color:#fff;border-color:#ff8f99}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:#ffe3e6;margin-top:10px}
 .legend i{display:inline-block;width:22px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px}
 .alerts{margin-top:12px;display:flex;flex-direction:column;gap:6px}
-.alert{background:#00382f;border-left:4px solid var(--coral);padding:8px 12px;border-radius:6px;font-size:15px}
+.alert{background:#9b0010;border-left:4px solid #fff;padding:8px 12px;border-radius:6px;font-size:15px}
 </style>
 <section class="band tco">
 <div class="wrap">
   <div class="top">
-    <div><label for="site" style="color:#cfe5dc">Gare</label><select id="site" style="max-width:220px;margin-bottom:10px;background:#00382f;color:#fff;border-color:#4f8a7c;font-weight:600"></select><h1>Où garer les trains</h1><p>Propositions de voie selon les arrivées, les départs, la longueur utile et l'ordre de sortie. Châtelet en priorité, Monceau en secours.</p></div>
+    <div><label for="site" style="color:#ffe3e6">Gare</label><select id="site" style="max-width:220px;margin-bottom:10px;background:#9b0010;color:#fff;border-color:#ff8f99;font-weight:600"></select><h1>Où garer les trains</h1><p>Propositions de voie selon les arrivées, les départs, la longueur utile et l'ordre de sortie. Châtelet en priorité, Monceau en secours.</p></div>
     <div class="clock"><b id="clk">--:--</b><label class="viewat"><span>Voir au</span><input id="viewAt" type="datetime-local" aria-label="Date et heure affichées"></label><button id="nowBtn" type="button">Maintenant</button></div>
   </div>
   <input id="slider" type="range" min="0" max="100" value="0" aria-label="Heure affichée sur le schéma">
@@ -67,7 +67,7 @@ pre,.scroll{overflow-x:auto}
     <div><button type="button" class="figt" data-site="chatelet" id="fig1t">Châtelet</button><div class="fig" id="fig"><svg id="svg" role="img" aria-label="Schéma des voies de garage"></svg></div></div>
     <div class="fig2w"><button type="button" class="figt" data-site="monceau" id="fig2t">Monceau (secours)</button><div class="fig" id="fig2"><svg id="svg2" role="img" aria-label="Schéma des voies de Monceau"></svg></div></div>
   </div>
-  <div class="legend"><span><i style="background:#b9c7c2"></i>Rame / train</span><span><i style="border-top:3px dashed var(--coral);height:0"></i>Voie hors service</span><span><i style="border:2px solid var(--coral)"></i>Sortie bloquée</span></div>
+  <div class="legend"><span><i style="background:#ffffff"></i>Rame / train</span><span><i style="border-top:3px dashed #fff;height:0"></i>Voie hors service</span><span><i style="border:2px solid #1d1d1b;background:#fff"></i>Sortie bloquée</span></div>
   <div class="alerts" id="alerts"></div>
 </div>
 </section>
@@ -99,7 +99,7 @@ pre,.scroll{overflow-x:auto}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .pill{display:inline-block;padding:2px 10px;border-radius:99px;font-weight:600;background:var(--zone);border:1px solid var(--line);white-space:nowrap}
 .pill.ok{background:var(--green);color:#fff;border-color:var(--green)}
-.pill.ko{background:var(--coral);color:#fff;border-color:var(--coral)}
+.pill.ko{background:#1d1d1b;color:#fff;border-color:#1d1d1b}
 .warn{color:var(--coral);font-weight:500}
 .small{font-size:14px;color:var(--mute)}
 .box{background:var(--zone);border:1px solid var(--line);border-radius:12px;padding:14px;margin:14px 0}
@@ -499,19 +499,19 @@ function drawOn(svg,sk){const ST=peek(sk),TR=ST.tracks||[],SIDE=SITES[sk].sides,
  const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
  const st=stateAt(viewT),n=TR.length,padL=W<520?44:64,padR=W<520?14:24,top=36,rowH=(H-top-30)/Math.max(n,1);
  const maxL=Math.max(...TR.map(t=>t.len),1),sc=(W-padL-padR)/maxL;
- let h=`<text x="${padL}" y="18" fill="#cfe5dc" font-size="13">◂ ${esc(SIDE.C)}</text><text x="${W-padR}" y="18" fill="#cfe5dc" font-size="13" text-anchor="end">${esc(SIDE.N)} ▸</text>`;
+ let h=`<text x="${padL}" y="18" fill="#ffe3e6" font-size="13">◂ ${esc(SIDE.C)}</text><text x="${W-padR}" y="18" fill="#ffe3e6" font-size="13" text-anchor="end">${esc(SIDE.N)} ▸</text>`;
  TR.forEach((t,r)=>{const y=top+rowH*r+rowH*0.62,x0=padL,x1=padL+t.len*sc;
   h+=`<text x="${padL-10}" y="${y+5}" fill="#fff" font-size="15" font-weight="600" text-anchor="end">${esc(t.id)}</text>`;
   const el=0;
-  if(el)h+=`<line x1="${x0}" y1="${y-22}" x2="${x0+el*sc}" y2="${y-22}" stroke="#e6f5c8" stroke-width="1.5" stroke-dasharray="6 5"/>`;
+  if(el)h+=`<line x1="${x0}" y1="${y-22}" x2="${x0+el*sc}" y2="${y-22}" stroke="#ffffff" stroke-width="1.5" stroke-dasharray="6 5"/>`;
   const hsNow=HS.find(q=>q.track===t.id&&q.from<=viewT&&q.to>viewT);
-  h+=`<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="${hsNow?'#ff6f59':'#7fb3a4'}" stroke-width="3" stroke-linecap="round" ${hsNow?'stroke-dasharray="8 6"':''}/>`;
-  if(hsNow)h+=`<text x="${padL-10}" y="${y+21}" fill="#ff6f59" font-size="13" font-weight="600" text-anchor="end">HS</text>`;
-  if(t.type==='imp')h+=`<rect x="${x1}" y="${y-9}" width="5" height="18" fill="#ff6f59"/>`;
+  h+=`<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="${hsNow?'#ffffff':'#f6a5ad'}" stroke-width="${hsNow?4:3}" stroke-linecap="round" ${hsNow?'stroke-dasharray="8 6"':''}/>`;
+  if(hsNow)h+=`<text x="${padL-10}" y="${y+21}" fill="#ffffff" font-size="13" font-weight="600" text-anchor="end">HS</text>`;
+  if(t.type==='imp')h+=`<rect x="${x1}" y="${y-9}" width="5" height="18" fill="#ffffff"/>`;
   const seq=st[t.id]||[],off=offsets(t,seq);let sm=0;
-  seq.forEach((a,i)=>{const x=x0+Math.max(0,off[i])*sc,w=Math.max(4,a.len*sc),fill=a.trac==='E'?'#e6f5c8':a.trac==='W'?'#b9c7c2':'#f2a65a';
-   h+=`<rect x="${x}" y="${y-10}" width="${w}" height="20" rx="4" fill="${fill}" ${a.blocked?'stroke="#ff6f59" stroke-width="3"':''}/>`;
-   const lab=esc(a.id);if(w>lab.length*8+10)h+=`<text x="${x+w/2}" y="${y+5}" font-size="13" font-weight="600" fill="#00463c" text-anchor="middle">${lab}</text>`;
+  seq.forEach((a,i)=>{const x=x0+Math.max(0,off[i])*sc,w=Math.max(4,a.len*sc),fill=a.trac==='E'?'#ffffff':a.trac==='W'?'#ffffff':'#ffffff';
+   h+=`<rect x="${x}" y="${y-10}" width="${w}" height="20" rx="4" fill="${fill}" ${a.blocked?'stroke="#1d1d1b" stroke-width="3"':''}/>`;
+   const lab=esc(a.id);if(w>lab.length*8+10)h+=`<text x="${x+w/2}" y="${y+5}" font-size="13" font-weight="600" fill="#C50014" text-anchor="middle">${lab}</text>`;
    else{sm++;h+=`<text x="${Math.min(Math.max(x+w/2,lab.length*3.8+4),W-lab.length*3.8-4)}" y="${y+(sm%2?26:41)}" font-size="13" fill="#fff" text-anchor="middle">${lab}</text>`}});
  });
  svg.innerHTML=h}
@@ -636,11 +636,11 @@ $('sample').addEventListener('click',()=>{
  const b=S.start-S.start%36e5,h=x=>b+x*36e5;
  if(siteId()==='monceau'){S.present=[{id:'7765',track:'859',len:20,trac:'D',dep:null,to:'N'}];
   S.moves=[{id:'48526',arr:h(1),dep:h(6),len:420,trac:'W',from:'C',to:'N',locs:['193123']},{id:'47108',arr:h(2),dep:h(4),len:380,trac:'D',from:'N',to:'C'}];
-  $('impMsg').textContent='Exemple chargé (trains fictifs).';all();return}
+  S.present=S.present.filter(p=>!isLoc(p));S.moves=S.moves.filter(m=>!isLoc(m)).map(m=>({...m,locs:[]}));$('impMsg').textContent='Exemple chargé (trains fictifs).';all();return}
  S.present=[{id:'193211',track:'362',len:20,trac:'E',dep:h(5),to:'C'},{id:'7765',track:'353',len:20,trac:'D',dep:null,to:'C'}];
  S.moves=[{id:'44512',arr:h(1),dep:h(7),len:520,trac:'E',from:'N',to:'C'},{id:'47108',arr:h(1.5),dep:h(3),len:410,trac:'D',from:'C',to:'N'},
   {id:'186260',arr:h(2),dep:h(4.5),len:20,trac:'E',from:'C',to:'C'},{id:'7712',arr:h(2.2),dep:h(9),len:20,trac:'D',from:'N',to:'C'},{id:'48820',arr:h(2.5),dep:h(4),len:560,trac:'E',from:'C',to:'N'},{id:'41200',arr:h(4.5),dep:h(8),len:350,trac:'D',from:'N',to:'N'}];
- $('impMsg').textContent='Exemple chargé (trains fictifs).';all()});
+ S.present=S.present.filter(p=>!isLoc(p));S.moves=S.moves.filter(m=>!isLoc(m)).map(m=>({...m,locs:[]}));$('impMsg').textContent='Exemple chargé (trains fictifs).';all()});
 
 /* ---------- import ---------- */
 const norm=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');
