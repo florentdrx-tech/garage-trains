@@ -157,20 +157,23 @@ pre,.scroll{overflow-x:auto}
 
 <div class="pane" id="mov">
   <h2>Arrivées et départs</h2>
-  <p class="hint">Importe un fichier Excel ou CSV, ou ajoute les trains à la main. La traction et la longueur des locs sont déduites du numéro : 6 chiffres = électrique, 4 chiffres = diesel.</p>
+  <p class="hint">Ajoute les arrivées et les départs à la main, ou importe un fichier Excel ou CSV. La traction et la longueur des locs sont déduites du numéro : 6 chiffres = électrique, 4 chiffres = diesel.</p>
   <div class="box">
-    <h3 style="margin:0 0 6px">Planning Railcube (départs et arrivées)</h3>
-    <p class="small" style="margin:0 0 8px">Ajoute des captures d’écran de Railcube, ou colle leur texte. Les arrivées sont ajoutées aux trains à garer (la loc est dételée), et chaque départ donne son heure et son côté de sortie à ce qui est garé. Les lignes DA sont ignorées. Sur les captures, un (+N) en rouge est un retard en minutes, ajouté à l’heure ; en noir, c’est un décalage en jours. Dans un texte collé, écris « (+90 min) » ou « (+1 j) » si besoin.</p>
-    <label for="rcImg">Captures d’écran Railcube</label>
-    <input id="rcImg" type="file" accept="image/*" multiple style="padding-top:8px">
-    <label for="rcIn" style="margin-top:10px">ou texte copié</label>
-    <textarea id="rcIn" rows="4" style="width:100%;font:16px/1.4 Inter,sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px" placeholder="65700&#10;Marcegaglia&#10;11-12&#10;Châtelet-Formation → Racc.Aperam&#10;22:40  00:23 (+1)&#10;6507"></textarea>
-    <div class="row"><button class="pri" id="rcRead" type="button">Lire le texte</button></div>
-    <div id="rcMsg" class="small" role="status"></div>
-    <div id="rcOut"></div>
+    <h3 style="margin:0 0 6px">Ajouter un départ prévu</h3>
+    <p class="small" style="margin:0 0 8px">Le départ donne son heure et son côté de sortie à ce qui est garé : même numéro, numéro correspondant, rame du même client, ou loc prévue.</p>
+    <div class="grid">
+      <div><label for="dNum">Train</label><input id="dNum" inputmode="numeric" placeholder="ex. 60711"></div>
+      <div><label for="dClient">Client</label><input id="dClient" placeholder="ex. Marcegaglia"></div>
+      <div><label for="dDest">Vers</label><input id="dDest" list="dDestList" placeholder="ex. Charleroi-Dry Port"><datalist id="dDestList"><option>Charleroi-Dry Port</option><option>Racc. Aperam</option><option>Charleroi-Central</option><option>Bressoux</option><option>Antwerpen-Noord</option><option>Zeebrugge</option><option>Aachen West</option><option>Mannheim</option></datalist></div>
+      <div><label for="dSide">Sort côté</label><select id="dSide"><option value="C">Charleroi</option><option value="N">Namur</option></select></div>
+      <div><label for="dDep">Départ (date et heure)</label><input id="dDep" type="datetime-local"></div>
+      <div><label for="dLocs">Loc(s) prévue(s)</label><input id="dLocs" placeholder="ex. 6507"></div>
+      <div><button class="pri" id="dAdd" type="button" style="width:100%">Ajouter le départ</button></div>
+    </div>
+    <div id="dMsg" class="small" role="status"></div>
     <details style="margin-top:8px"><summary>Correspondances de numéros</summary>
       <p class="small">Un numéro de départ qui correspond à un autre numéro sur les voies, un par ligne.</p>
-      <textarea id="aliasIn" rows="2" style="width:100%;font:16px/1.4 Inter,sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px"></textarea>
+      <textarea id="aliasIn" rows="3" style="width:100%;font:16px/1.4 Inter,sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px"></textarea>
     </details>
   </div>
   <h3>Départs enregistrés</h3>
@@ -368,7 +371,7 @@ function swapPlan(moves){const plan={};
   if(src)(src.locs||[]).filter(l=>kind(l)==='locE').forEach(l=>{plan[src.id+'|'+src.arr+'|'+l]={dep:s.dep-6e5,note:`repart avec le ${s.id} à ${fmt(s.dep)}`}})}
  return plan}
 function expand(st,sk){const out=[],used=new Set(),SW=swapPlan(st.moves||[]);for(const m0 of st.moves||[]){const m={...m0};
- if(m.dep==null&&m.arr!=null){const d=planDep([m.id],m.client,m.arr,used);if(d){m.dep=d.dep;m.to=sideFor(d.dest,sk);m.planNote=`part ${d.num} → ${d.dest} ${fmt(d.dep)}`}}
+ if(m.dep==null&&m.arr!=null){const d=planDep([m.id],m.client,m.arr,used);if(d){m.dep=d.dep;m.to=sk==='monceau'?'N':(d.side||sideFor(d.dest,sk));m.planNote=`part ${d.num} → ${d.dest} ${fmt(d.dep)}`}}
  const L=m.locs||[];const light=kind(m.id)==='light';
  if(light){if(!L.length)out.push({...m,id:m.id+' (machine)',len:S.loc,trac:'E',note:'machine seule, numéro inconnu'})}
  else out.push(L.length?{...m,trac:'W'}:{...m});
@@ -749,7 +752,7 @@ function autoDeps(){
  const deps=(peek(DEP_SITE).deps||[]).filter(d=>d.on!==false&&d.dep>=S.start-5*6e4).sort((a,b)=>a.dep-b.dep);  // ce qui est garé maintenant ne peut prendre qu'un départ à venir
  const al=aliasMap(),out={},items=[];
  for(const k in SITES)(peek(k).present||[]).forEach(p=>items.push({k,p,uid:k+'|'+p.id}));
- const taken=new Set(),give=(it,d,why)=>{taken.add(it.uid);out[it.uid]={dep:d.dep,to:sideFor(d.dest,it.k),why:`${d.num}${d.client?' '+d.client:''} → ${d.dest||'?'} ${fmt(d.dep)}${why?' ('+why+')':''}`}};
+ const taken=new Set(),give=(it,d,why)=>{taken.add(it.uid);out[it.uid]={dep:d.dep,to:it.k==='monceau'?'N':(d.side||sideFor(d.dest,it.k)),why:`${d.num}${d.client?' '+d.client:''} → ${d.dest||'?'} ${fmt(d.dep)}${why?' ('+why+')':''}`}};
  for(const d of deps){const ids=[d.num,al[d.num]].filter(Boolean).map(nid);let found=false;
   items.forEach(it=>{if(taken.has(it.uid))return;const base=nid(it.p.id.replace(/\s*\(\d+\)$/,''));if(ids.includes(base)){give(it,d,al[d.num]&&base===nid(al[d.num])?'= '+al[d.num]:'');found=true}});
   if(!found&&d.client&&kind(d.num)!=='light'){const c=low(d.client).split(/\s+/)[0];const it=items.find(it=>!taken.has(it.uid)&&it.p.trac==='W'&&!/^\d{5}/.test(it.p.id)&&low(it.p.id).includes(c));if(it){give(it,d,'rame '+d.client);found=true}}
@@ -817,86 +820,6 @@ function parseRailcube(raw){
   const at=kind==='dep'?depAt:(t1!=null?t1:t0)+delay*6e4;
   const off=(at-Date.now())/864e5,odd=off>21||off<-2;
   return{kind,num,client,dest:where,dep:at,locs,on:!odd,odd,crop:r.crop}}).filter(Boolean)}
-/* Railcube écrit les retards en rouge (minutes) et les décalages de jour en noir : on regarde la couleur de chaque « (+N) » */
-/* Lecture d'une capture Railcube par la position des mots : chaque fiche a une colonne de gauche (numéro, client, date),
-   une ligne « provenance → destination », une ligne d'heures (départ à gauche, arrivée à droite) et une ligne de locs. */
-function spatialParse(words,img,g){
- const W=img.width,H=img.height,LEFT=0.245*W,MID=0.605*W;
- const clean=t=>t.replace(/[|“”"‘’`]/g,'').trim();
- const ws=words.map(w=>({t:clean(w.text),b:w.bbox,xc:(w.bbox.x0+w.bbox.x1)/2,yc:(w.bbox.y0+w.bbox.y1)/2})).filter(w=>w.t&&w.yc>0.17*H&&w.yc<0.875*H);
- let ids=ws.filter(w=>w.b.x0<LEFT&&(/^\d{5}$/.test(fixZeros(w.t))||/^DA$/i.test(w.t)||/^poolwagen$/i.test(w.t))).sort((a,b)=>a.yc-b.yc);
- ids=ids.filter((w,i)=>!(i&&ids[i-1].yc>w.yc-0.06*H&&(/^poolwagen$/i.test(w.t)||/^DA$/i.test(w.t))&&/^(DA|poolwagen)$/i.test(ids[i-1].t)));
- ids.forEach(w=>{if(/^poolwagen$/i.test(w.t)){w.t='DA';w.yc-=0.012*H}});
- const recs=[],now=new Date(),year=now.getFullYear(),mon=now.getMonth();
- ids.forEach((id,i)=>{
-  const top=i?(id.yc+ids[i-1].yc)/2:id.yc-0.075*H,bot=i<ids.length-1?(id.yc+ids[i+1].yc)/2:id.yc+0.075*H;
-  const cw=ws.filter(w=>w.yc>=top&&w.yc<bot);
-  const cc=document.createElement('canvas'),sc=Math.min(1,480/W);cc.width=W*sc;cc.height=Math.max(1,(bot-top)*sc);cc.getContext('2d').drawImage(img,0,Math.max(0,top),W,bot-top,0,0,cc.width,cc.height);
-  const crop=cc.toDataURL('image/jpeg',.7);
-  if(/^DA$/i.test(id.t))return;
-  const num=fixZeros(id.t);
-  const left=cw.filter(w=>w.b.x1<LEFT+0.03*W&&w!==id);
-  const dateW=left.find(w=>/^\d{2}[-.]\d{2}$/.test(fixZeros(w.t)));
-  const client=left.filter(w=>w!==dateW&&w.yc>id.yc-5&&/[a-zà-ÿ]{2}/i.test(w.t)&&(!dateW||w.yc<dateW.yc)).sort((a,b)=>Math.abs(a.yc-b.yc)<12?a.xc-b.xc:a.yc-b.yc).map(w=>w.t).join(' ').replace(/^-\s*/,'');
-  const right=cw.filter(w=>w.b.x0>=LEFT-0.01*W);
-  const times=right.filter(w=>/^\d{2}:\d{2}$/.test(fixZeros(w.t.replace(/\s/g,'')))).sort((a,b)=>a.xc-b.xc);
-  // retards / jours : « (+N) » ; rouge = minutes, noir = jours
-  const isRed=w=>{try{const b=w.b,px=g.getImageData(b.x0,b.y0,Math.max(1,b.x1-b.x0),Math.max(1,b.y1-b.y0)).data;let r=0,gg=0,bl=0,n=0;for(let k=0;k<px.length;k+=4){if(px[k]+px[k+1]+px[k+2]<600){r+=px[k];gg+=px[k+1];bl+=px[k+2];n++}}return n>0&&r/n>130&&r/n>1.6*gg/n&&r/n>1.6*bl/n}catch(e){return false}};
-  const pl=right.filter(w=>/\+\s*\d+/.test(w.t)).map(w=>({w,n:+w.t.match(/\+\s*(\d+)/)[1],red:isRed(w)}));
-  const tRow=times.length?Math.min(...times.map(t=>t.b.y0)):null;
-  const route=right.filter(w=>tRow==null||w.b.y1<=tRow+4).filter(w=>!times.includes(w)&&!pl.some(p=>p.w===w)&&w.b.x0>=0.295*W&&w.b.x1<=0.94*W&&!/[()]/.test(w.t));
-  const side=a=>route.filter(w=>a?w.xc<MID:w.xc>=MID).sort((x,y)=>(Math.abs(x.yc-y.yc)<12?x.xc-y.xc:x.yc-y.yc));
-  const NOISE=/^(I|II|IE|HI|T|ff|il|ll|i|j|in|[^a-zà-ÿ0-9]+)$/i;
-  const join=list=>{let out='',prev=null;for(const w of list){const t=w.t;if(!/[a-zà-ÿ]/i.test(t)||NOISE.test(t)&&!/^N$/.test(t))continue;
-   const cont=prev&&/^[a-zà-ÿ]/.test(t)&&w.yc>prev.yc+10&&/[a-zà-ÿ]$/i.test(out);out=out?out+(cont?'':' ')+t:t;prev=w}return out};
-  const orig=join(side(true)),dest=join(side(false));
-  const FORMA=/forma|telet|^tion$/i;
-  const kind=FORMA.test(orig)&&!FORMA.test(dest)?'dep':FORMA.test(dest)&&!FORMA.test(orig)?'arr':(orig?'arr':'dep');
-  const pass=!FORMA.test(orig)&&!FORMA.test(dest)&&!!(orig||dest);
-  const place=pass?`${orig} → ${dest}`:(kind==='dep'?dest:orig).replace(/ch\S*telet-?\s*forma\s*tion/i,'').trim();
-  const locRow=cw.filter(w=>tRow!=null&&w.b.y0>tRow+10&&w.b.x0>=LEFT-0.01*W);
-  let locs=[];locRow.forEach(w=>{let t=fixZeros(w.t.replace(/[(),]/g,''));let m=t.match(/(\d{3})-(\d{3})/);if(m){locs.push(m[1]+m[2]);return}
-   m=t.match(/^\d{4,6}$/);if(m){if(t.length===5&&/^[3689&]/.test(t))t=t.slice(1);locs.push(t)}});
-  // date et heures
-  let dep=null,odd=false;
-  const dm=dateW&&fixZeros(dateW.t).match(/^(\d{2})[-.](\d{2})$/);
-  if(dm&&+dm[1]>=1&&+dm[1]<=31&&+dm[2]>=1&&+dm[2]<=12&&times.length){let y=year;const m=+dm[2]-1;if(m<mon-6)y++;if(m>mon+6)y--;
-   const tt=w=>{const x=fixZeros(w.t.replace(/\s/g,'')).match(/(\d{2}):(\d{2})/);return x&&+x[1]<24&&+x[2]<60?new Date(y,m,+dm[1],+x[1],+x[2]).getTime():null};
-   const near=t=>pl.filter(p=>Math.abs(p.w.yc-t.yc)<40).sort((a,b)=>Math.abs(a.w.xc-t.xc)-Math.abs(b.w.xc-t.xc))[0];
-   const tD=times[0],tA=times.length>1?times[times.length-1]:null;
-   const delay=pl.filter(p=>p.red).reduce((a,p)=>a||p.n,0);
-   if(kind==='dep'){dep=tt(tD);if(dep!=null)dep+=delay*6e4}
-   else{const t=tA||tD;dep=tt(t);const pA=tA&&near(tA);if(dep!=null){if(pA&&!pA.red)dep+=pA.n*864e5;else if(tA&&tt(tD)!=null&&dep<tt(tD))dep+=864e5;dep+=delay*6e4}}}
-  if(dep==null)odd=true;else{const off=(dep-Date.now())/864e5;if(off>21||off<-2)odd=true}
-  if(pass){let t0=null;if(dm&&times.length){let y=year;const m=+dm[2]-1;if(m<mon-6)y++;if(m>mon+6)y--;const x=fixZeros(times[0].t.replace(/\s/g,'')).match(/(\d{2}):(\d{2})/);if(x&&+x[1]<24&&+x[2]<60&&+dm[1]<=31)t0=new Date(y,m,+dm[1],+x[1],+x[2]).getTime()+pl.filter(p=>p.red).reduce((a,p)=>a||p.n,0)*6e4}
-   recs.push(asStop({num,client,dest:place,locs,crop},t0));return}
-  recs.push({kind,num,client,dest:place,dep,locs,on:!odd,odd,crop})});
- return recs}
-window.__spatial=spatialParse;
-async function ocrFile(w,file){
- const img=await createImageBitmap(file),K=2,c=document.createElement('canvas');c.width=img.width*K;c.height=img.height*K;
- const g=c.getContext('2d',{willReadFrequently:true});g.imageSmoothingQuality='high';g.drawImage(img,0,0,c.width,c.height);
- const id=g.getImageData(0,0,c.width,c.height),p=id.data;for(let k=0;k<p.length;k+=4){const v=(p[k]*.3+p[k+1]*.59+p[k+2]*.11)>150?255:0;p[k]=p[k+1]=p[k+2]=v}g.putImageData(id,0,0);
- const r=await w.recognize(c);
- const words=(r.data.words||[]).map(x=>({text:x.text,bbox:{x0:x.bbox.x0/K,y0:x.bbox.y0/K,x1:x.bbox.x1/K,y1:x.bbox.y1/K}}));
- const o0=document.createElement('canvas');o0.width=img.width;o0.height=img.height;const og=o0.getContext('2d',{willReadFrequently:true});og.drawImage(img,0,0);
- const recs=spatialParse(words,img,og);if(recs.length)return{recs,text:r.data.text};
- const text=await markColors(file,{text:r.data.text,words});
- const ids=words.filter(x=>/^(\d{5}|DA)$/i.test(x.text.replace(/[^0-9A-Za-z]/g,''))&&x.bbox.x0<img.width*0.3).sort((a,b)=>a.bbox.y0-b.bbox.y0);
- ids.forEach((x,i)=>{const yc=(x.bbox.y0+x.bbox.y1)/2,ymid=j=>(ids[j].bbox.y0+ids[j].bbox.y1)/2;
-  const y0=Math.max(0,i?(yc+ymid(i-1))/2:yc-img.height*.075),y1=Math.min(img.height,i<ids.length-1?(yc+ymid(i+1))/2:yc+img.height*.075);
-  const cc=document.createElement('canvas'),sc=Math.min(1,480/img.width);cc.width=img.width*sc;cc.height=Math.max(1,(y1-y0)*sc);cc.getContext('2d').drawImage(img,0,y0,img.width,y1-y0,0,0,cc.width,cc.height);
-  const t=x.text.replace(/[^0-9A-Za-z]/g,'');RC_CROPS.push({key:/^DA$/i.test(t)?'DA':fixZeros(t).slice(0,5),url:cc.toDataURL('image/jpeg',.7)})});
- return{recs:null,text}}
-async function markColors(file,data){let text=data.text;
- try{const img=await createImageBitmap(file),c=document.createElement('canvas');c.width=img.width;c.height=img.height;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0);
-  for(const w of (data.words||[])){const m=w.text.match(/\+\s*(\d+)/);if(!m)continue;const b=w.bbox,W=b.x1-b.x0,H=b.y1-b.y0;if(W<2||H<2)continue;
-   const px=g.getImageData(b.x0,b.y0,W,H).data;let r=0,gg=0,bl=0,n=0;
-   for(let k=0;k<px.length;k+=4){const R=px[k],G=px[k+1],B=px[k+2];if(R+G+B<600){r+=R;gg+=G;bl+=B;n++}}
-   if(!n)continue;r/=n;gg/=n;bl/=n;const red=r>130&&r>gg*1.6&&r>bl*1.6;
-   text=text.replace(new RegExp('\\(?\\s*\\+\\s*'+m[1]+'(?!\\d|\\s*(?:min|j)\\b)\\s*\\)?'),`(+${m[1]} ${red?'min':'j'})`)}}catch(e){}
- return text}
-window.__markColors=markColors;
 let DEPDRAFT=null;
 function renderDepDraft(){const box=$('rcOut');if(!DEPDRAFT){box.innerHTML='';return}
  if(!DEPDRAFT.length){box.innerHTML='<p class="warn">Aucun départ reconnu. Essaie une capture plus nette, ou ajoute la ligne à la main.</p>'+rcAddRow();return}
@@ -910,32 +833,19 @@ function renderDepDraft(){const box=$('rcOut');if(!DEPDRAFT){box.innerHTML='';re
   <td><input data-rc="${i}" data-f="locs" value="${esc((d.locs||[]).join(', '))}" style="min-width:100px"></td></tr>`).join('')}</tbody></table></div>`+rcAddRow()}
 const rcAddRow=()=>`<div class="row"><button id="rcPlus" type="button">+ Ajouter une ligne</button><button class="pri" id="rcSave" type="button">Enregistrer les départs</button><button id="rcCancel" type="button">Annuler</button></div>`;
 function renderDeps(){const st=peek(DEP_SITE),deps=(st.deps||[]).filter(d=>d.dep>Date.now()-6*36e5).sort((a,b)=>a.dep-b.dep);autoDeps();
- $('depBody').innerHTML=deps.length?deps.map(d=>`<tr><td><b>${esc(d.num)}</b><div class="small">${esc(d.client||'')}</div></td><td>${esc(d.dest||'')} <span class="small">(côté ${esc(SITES.chatelet.sides[sideFor(d.dest,'chatelet')])})</span></td><td class="t">${fmt(d.dep)}</td><td>${esc((d.locs||[]).join(', '))}</td><td>${d._found?'<span class="pill ok">sur les voies</span>':'<span class="small">pas encore sur les voies</span>'}</td><td><button class="ic" data-deprm="${esc(d.num+'|'+d.dep)}">Retirer</button></td></tr>`).join(''):'<tr><td colspan="6" class="small">Aucun départ prévu.</td></tr>';
+ $('depBody').innerHTML=deps.length?deps.map(d=>`<tr><td><b>${esc(d.num)}</b><div class="small">${esc(d.client||'')}</div></td><td>${esc(d.dest||'')} <span class="small">(côté ${esc(SITES.chatelet.sides[d.side||sideFor(d.dest,'chatelet')])})</span></td><td class="t">${fmt(d.dep)}</td><td>${esc((d.locs||[]).join(', '))}</td><td>${d._found?'<span class="pill ok">sur les voies</span>':'<span class="small">pas encore sur les voies</span>'}</td><td><button class="ic" data-deprm="${esc(d.num+'|'+d.dep)}">Retirer</button></td></tr>`).join(''):'<tr><td colspan="6" class="small">Aucun départ prévu.</td></tr>';
  if(document.activeElement!==$('aliasIn'))$('aliasIn').value=st.alias??DEF_ALIAS}
 function saveDepsTo(fn){const k=DEP_SITE;if(SITES[k]===SITE){fn(S);all()}else{const st=peek(k);fn(st);try{localStorage.setItem(SITES[k].key,JSON.stringify(st))}catch(e){}window.FaisceauApp?.onLocalChange?.(k);all()}}
-$('rcRead').addEventListener('click',()=>{const t=$('rcIn').value.trim();if(!t){$('rcIn').focus();return}DEPDRAFT=parseRailcube(t);renderDepDraft()});
-$('rcImg').addEventListener('change',async e=>{const files=[...e.target.files];if(!files.length)return;const msg=$('rcMsg');
- try{msg.textContent='Chargement du lecteur de texte… (la première fois, quelques secondes)';
-  if(!window.Tesseract)await new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=()=>ko(new Error('lecteur indisponible hors ligne'));document.head.appendChild(s)});
-  const w=await Tesseract.createWorker('eng');let all='';RC_CROPS=[];
-  let recs=[];for(let i=0;i<files.length;i++){msg.textContent=`Lecture de la capture ${i+1} sur ${files.length}…`;const o=await ocrFile(w,files[i]);if(o.recs)recs=recs.concat(o.recs);else{all+='\n'+o.text}}
-  if(all.trim())recs=recs.concat(parseRailcube(all));
-  await w.terminate();$('rcIn').value='';const seen=new Set();DEPDRAFT=recs.filter(d=>{const k=d.kind+d.num+(d.dep||'');if(seen.has(k))return false;seen.add(k);return true});msg.textContent=`${DEPDRAFT.length} départ(s) lu(s). Vérifie-les avant d’enregistrer.`;renderDepDraft()}
- catch(err){msg.textContent='Lecture impossible : '+err.message+'. Tu peux copier le texte de la capture (outil « Extraire le texte » du téléphone) et le coller ci-dessous.'}
- e.target.value=''});
-$('rcOut').addEventListener('change',e=>{const d=e.target.dataset;if(d.rc==null||!DEPDRAFT)return;const r=DEPDRAFT[+d.rc],v=e.target.value;
- if(d.f==='on')r.on=e.target.checked;else if(d.f==='dep')r.dep=v?new Date(v).getTime():null;else if(d.f==='locs')r.locs=v.split(/[,;\s]+/).map(nid).filter(Boolean);else r[d.f]=v.trim()});
-$('rcOut').addEventListener('click',e=>{const id=e.target.id;
- if(id==='rcPlus'){(DEPDRAFT=DEPDRAFT||[]).push({kind:'dep',num:'',client:'',dest:'',dep:null,locs:[],on:true});renderDepDraft()}
- if(id==='rcCancel'){DEPDRAFT=null;renderDepDraft()}
- if(id==='rcSave'){const ok=DEPDRAFT.filter(d=>d.on&&/^\d{5}$/.test(d.num)&&d.dep);const D=ok.filter(d=>d.kind!=='arr'),A=ok.filter(d=>d.kind==='arr');
-  saveDepsTo(st=>{const same=(x,d)=>x.num===d.num&&Math.abs(x.dep-d.dep)<12*36e5;
-   st.deps=[...(st.deps||[]).filter(x=>x.dep>Date.now()-864e5&&!D.some(d=>same(x,d))),...D.map(({_found,kind,crop,odd,...d})=>d)];
-   A.forEach(a=>{st.moves=(st.moves||[]).filter(m=>!(m.id===a.num&&Math.abs((m.arr||0)-a.dep)<12*36e5));
-    st.moves.push({id:a.num,arr:a.dep,dep:a.depOut??null,stop:!!a.stop,len:400,est:true,trac:'W',from:a.stop?'C':sideFor(a.dest,DEP_SITE),to:a.stop?'N':'C',locs:a.locs,src:'railcube',client:a.client,origin:a.dest})})});
-  $('rcMsg').textContent=`${D.length} départ(s) et ${A.length} arrivée(s) enregistré(s).`+(DEPDRAFT.length>ok.length?` ${DEPDRAFT.length-ok.length} ligne(s) incomplète(s) ou décochée(s) ignorée(s).`:'');DEPDRAFT=null;$('rcIn').value='';renderDepDraft()}});
 $('depBody').addEventListener('click',e=>{const k=e.target.dataset?.deprm;if(!k)return;const[num,dep]=k.split('|');saveDepsTo(st=>{st.deps=(st.deps||[]).filter(d=>!(d.num===num&&String(d.dep)===dep))})});
 $('aliasIn').addEventListener('change',e=>saveDepsTo(st=>{st.alias=e.target.value}));
+$('dDest').addEventListener('change',()=>{$('dSide').value=sideFor($('dDest').value,'chatelet')});
+$('dDep').addEventListener('focus',e=>{if(!e.target.value)e.target.value=dtl(Date.now())});
+$('dAdd').addEventListener('click',()=>{const num=$('dNum').value.replace(/\D/g,''),dep=$('dDep').value?new Date($('dDep').value).getTime():NaN;
+ if(num.length!==5){$('dMsg').textContent='Indique un numéro de train à 5 chiffres.';$('dNum').focus();return}
+ if(!isFinite(dep)){$('dMsg').textContent='Indique la date et l’heure de départ.';$('dDep').focus();return}
+ const d={num,client:$('dClient').value.trim(),dest:$('dDest').value.trim(),side:$('dSide').value,dep,locs:$('dLocs').value.split(/[,;\s]+/).map(nid).filter(Boolean),on:true};
+ saveDepsTo(st=>{st.deps=[...(st.deps||[]).filter(x=>!(x.num===d.num&&Math.abs(x.dep-d.dep)<12*36e5)),d]});
+ $('dMsg').textContent=`Départ ${num} ajouté (${fmt(dep)}).`;['dNum','dClient','dDest','dDep','dLocs'].forEach(k=>$(k).value='')});
 
 /* ---------- pont avec la synchronisation (sync.js) ---------- */
 window.FaisceauApp=Object.assign(window.FaisceauApp||{},{
