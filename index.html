@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#C50014">
+<meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Garage trains">
@@ -17,15 +17,15 @@
 /* Thème rouge et blanc (couleurs DB Cargo). VOICE: poste de commande, sobre et précis. IDEA: le TCO (tableau de contrôle optique) du faisceau.
    PICTURE: schéma des voies Charleroi ◂ ▸ Namur avec les trains à l'heure choisie. COLOUR+TYPE: vert profond, blanc, lime-signal, corail pour les alertes ; Inter Tight + Inter.
    LAYOUT: TCO en haut, onglets dessous (propositions, situation, mouvements, voies). */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#170708);--ink:light-dark(#1d1d1b,#f7eded);--mute:light-dark(#5f5f5f,#c9aaad);--line:light-dark(#e5e0e0,#3a1c1f);--zone:light-dark(#f7f4f4,#24100f);--green:#C50014;--lime:#ffffff;--coral:#d40015;--acc:light-dark(#C50014,#ff7a86)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#170708);--ink:light-dark(#1d1d1b,#f7eded);--mute:light-dark(#5f5f5f,#c9aaad);--line:light-dark(#e5e0e0,#3a1c1f);--zone:light-dark(#f7f4f4,#24100f);--green:#EC0016;--lime:#ffffff;--coral:#EC0016;--acc:light-dark(#EC0016,#ff7a86)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2{font-family:"Inter Tight",Inter,sans-serif;line-height:1.05;text-wrap:balance;margin:0}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;font-weight:800;letter-spacing:-.01em;line-height:1.05;text-wrap:balance;margin:0}
 .band{padding:clamp(20px,4vw,48px) max(5vw,16px)}
 .wrap{max-width:1240px;margin:0 auto}
 button,input,select{font:inherit;font-size:16px}
-button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--zone);color:var(--ink);cursor:pointer;font-weight:600}
+button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--zone);color:var(--ink);cursor:pointer;font-weight:600}
 button.pri{background:var(--green);color:#fff;border-color:var(--green)}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 input,select{min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
@@ -42,32 +42,40 @@ pre,.scroll{overflow-x:auto}
 <body>
 
 <style>
-.tco{background:var(--green);color:#fff}
+.tco{background:var(--bg);color:var(--ink);padding-bottom:clamp(14px,2vw,24px)}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.brand .mk{width:44px;height:44px;border:5px solid var(--green);border-radius:11px;display:grid;place-items:center;flex:none}
+.brand .mk svg{width:24px;height:24px}
+.brand b{font:800 22px/1 "Inter Tight",Inter,sans-serif;letter-spacing:-.01em}.brand span{display:block;font-size:13px;color:var(--mute);font-weight:500;margin-top:2px}
 .tco .top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;margin-bottom:14px}
 .tco h1{font-size:clamp(28px,5vw,44px)}
-.tco p{margin:6px 0 0;color:#ffe3e6;max-width:60ch}
+.tco p{margin:6px 0 0;color:var(--mute);max-width:60ch}
 .clock{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.viewat{display:flex;flex-direction:column;gap:2px;color:#ffe3e6;font-size:13px}.viewat input{background:#9b0010;color:#fff;border-color:#ff8f99;min-height:40px;color-scheme:dark;width:auto}
-.clock b{font:700 32px/1 "Inter Tight",sans-serif;color:var(--lime);font-variant-numeric:tabular-nums;white-space:nowrap}
-.tco input[type=range]{accent-color:var(--lime);background:transparent;border:0;padding:0}
-.tco button{background:transparent;color:#fff;border-color:#ff8f99}
+.viewat{display:flex;flex-direction:column;gap:2px;color:var(--mute);font-size:13px}.viewat input{min-height:40px;width:auto}
+.clock b{font:800 32px/1 "Inter Tight",sans-serif;color:var(--green);font-variant-numeric:tabular-nums;white-space:nowrap}
+.tco .top button{background:var(--bg);color:var(--green);border:2px solid var(--green)}
+.panel{background:var(--green);color:#fff;border-radius:18px;padding:12px clamp(12px,2vw,22px) 14px}
+.panel input[type=range]{accent-color:#fff;background:transparent;border:0;padding:0;min-height:32px}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:#ffe3e6;margin-top:10px}
 .legend i{display:inline-block;width:22px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px}
 .alerts{margin-top:12px;display:flex;flex-direction:column;gap:6px}
-.alert{background:#9b0010;border-left:4px solid #fff;padding:8px 12px;border-radius:6px;font-size:15px}
+.alert{background:light-dark(#fdecee,#3a1013);color:var(--ink);border-left:5px solid var(--green);padding:8px 12px;border-radius:8px;font-size:15px}
 </style>
 <section class="band tco">
 <div class="wrap">
+  <div class="brand"><div class="mk" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#EC0016" stroke-width="3" stroke-linecap="round"><path d="M3 7h18M3 12h18M3 17h12"/></svg></div><div><b>Garage des trains</b><span>Châtelet · Monceau</span></div></div>
   <div class="top">
-    <div><label for="site" style="color:#ffe3e6">Gare</label><select id="site" style="max-width:320px;margin-bottom:10px;background:#9b0010;color:#fff;border-color:#ff8f99;font-weight:600"></select><h1>Où garer les trains</h1><p>Propositions de voie selon les arrivées, les départs, la longueur utile et l'ordre de sortie. Châtelet en priorité, Monceau en secours.</p></div>
+    <div><label for="site">Gare</label><select id="site" style="max-width:320px;margin-bottom:12px;color:#fff;border:0;font-weight:700"></select><h1>Où garer les trains</h1><p>Propositions de voie selon les arrivées, les départs, la longueur utile et l'ordre de sortie. Châtelet en priorité, Monceau en secours.</p></div>
     <div class="clock"><b id="clk">--:--</b><label class="viewat"><span>Voir au</span><input id="viewAt" type="datetime-local" aria-label="Date et heure affichées"></label><button id="nowBtn" type="button">Maintenant</button></div>
   </div>
+  <div class="panel">
   <input id="slider" type="range" min="0" max="100" value="0" aria-label="Heure affichée sur le schéma">
   <div class="figs">
     <div><button type="button" class="figt" data-site="chatelet" id="fig1t">Châtelet</button><div class="fig" id="fig"><svg id="svg" role="img" aria-label="Schéma des voies de garage"></svg></div></div>
     <div class="fig2w"><button type="button" class="figt" data-site="monceau" id="fig2t">Monceau (secours)</button><div class="fig" id="fig2"><svg id="svg2" role="img" aria-label="Schéma des voies de Monceau"></svg></div></div>
   </div>
   <div class="legend"><span><i style="background:#ffffff"></i>Rame / train</span><span><i style="border-top:3px dashed #fff;height:0"></i>Voie hors service</span><span><i style="border:2px solid #1d1d1b;background:#fff"></i>Sortie bloquée</span></div>
+  </div>
   <div class="alerts" id="alerts"></div>
 </div>
 </section>
