@@ -1,6 +1,6 @@
 {
-  "name": "Garage des trains – Châtelet et Monceau",
-  "short_name": "Garage trains",
+  "name": "Situation en gare – Châtelet et Monceau",
+  "short_name": "Situation en gare",
   "description": "Propositions de garage des trains et locs sur les voies de Châtelet et Monceau.",
   "lang": "fr-BE",
   "start_url": "./",

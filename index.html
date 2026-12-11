@@ -6,11 +6,11 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Garage trains">
+<meta name="apple-mobile-web-app-title" content="Situation en gare">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<title>Garage des trains</title>
+<title>Situation en gare</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -63,7 +63,7 @@ pre,.scroll{overflow-x:auto}
 </style>
 <section class="band tco">
 <div class="wrap">
-  <div class="brand"><div class="mk" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#EC0016" stroke-width="3" stroke-linecap="round"><path d="M3 7h18M3 12h18M3 17h12"/></svg></div><div><b>Garage des trains</b><span>Châtelet · Monceau</span></div></div>
+  <div class="brand"><div class="mk" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#EC0016" stroke-width="3" stroke-linecap="round"><path d="M3 7h18M3 12h18M3 17h12"/></svg></div><div><b>Situation en gare</b><span>Châtelet · Monceau</span></div></div>
   <div class="top">
     <div><label for="site">Gare</label><select id="site" style="max-width:320px;margin-bottom:12px;color:#fff;border:0;font-weight:700"></select><h1>Où garer les trains</h1><p>Propositions de voie selon les arrivées, les départs, la longueur utile et l'ordre de sortie. Châtelet en priorité, Monceau en secours.</p></div>
     <div class="clock"><b id="clk">--:--</b><label class="viewat"><span>Voir au</span><input id="viewAt" type="datetime-local" aria-label="Date et heure affichées"></label><button id="nowBtn" type="button">Maintenant</button></div>
@@ -593,7 +593,7 @@ function siteTexts(){
  $('locHint').textContent='La loc est garée à part'+(E.length?` (6 chiffres → ${joinEt(E)})`:'');
 
  $('site').innerHTML=Object.entries(SITES).map(([k,v])=>`<option value="${k}"${v===SITE?' selected':''}>${esc(v.name)}</option>`).join('');
- document.title='Garage des trains – '+SITE.name;document.querySelectorAll('.figt').forEach(b=>b.setAttribute('aria-current',b.dataset.site===siteId()))}
+ document.title='Situation en gare – '+SITE.name;document.querySelectorAll('.figt').forEach(b=>b.setAttribute('aria-current',b.dataset.site===siteId()))}
 function render(){siteTexts();simulate();setSlider();draw();renderProp();renderSit();renderMov();renderTr();if(typeof renderShare==='function')renderShare();if(typeof renderDeps==='function')renderDeps();if(typeof renderRegs==='function')renderRegs()}
 function all(){save();render()}
 
