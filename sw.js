@@ -1,7 +1,7 @@
 // Service worker : l'appli s'ouvre aussi sans réseau.
 // Fichiers de l'appli : réseau d'abord (pour recevoir les mises à jour), cache si hors ligne.
 // Bibliothèques externes (Firebase, polices, lecteur Excel) : cache d'abord.
-const VERSION = 'garage-v43';
+const VERSION = 'garage-v44';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './sync.js?v=3', './firebase-config.js?v=3',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 const CDN = ['www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com', 'cdnjs.cloudflare.com'];
