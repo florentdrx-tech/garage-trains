@@ -65,7 +65,7 @@ pre,.scroll{overflow-x:auto}
 <div class="wrap">
   <div class="brand"><div class="mk" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#EC0016" stroke-width="3" stroke-linecap="round"><path d="M3 7h18M3 12h18M3 17h12"/></svg></div><div><b>Situation en gare</b><span>Châtelet · Monceau</span></div></div>
   <div class="top">
-    <div><label for="site">Gare</label><select id="site" style="max-width:320px;margin-bottom:12px;color:#fff;border:0;font-weight:700"></select><h1>Où garer les trains</h1><p>Propositions de voie selon les arrivées, les départs, la longueur utile et l'ordre de sortie. Châtelet en priorité, Monceau en secours.</p></div>
+    <div><label for="site">Gare</label><select id="site" style="max-width:320px;margin-bottom:12px;color:#fff;border:0;font-weight:700"></select></div>
     <div class="clock"><b id="clk">--:--</b><label class="viewat"><span>Voir au</span><input id="viewAt" type="datetime-local" aria-label="Date et heure affichées"></label><button id="nowBtn" type="button">Maintenant</button></div>
   </div>
   <div class="panel">
@@ -126,7 +126,7 @@ details.regcard>summary{cursor:pointer;font-weight:600;list-style-position:insid
 
 <section class="band mainband"><div class="wrap main">
 <nav class="tabs" role="tablist">
-  <button role="tab" data-p="prop" aria-selected="true">Propositions</button>
+  <button role="tab" data-p="prop" aria-selected="true">Conflits</button>
   <button role="tab" data-p="sit">Situation actuelle</button>
   <button role="tab" data-p="mov">Arrivées / départs</button>
   <button role="tab" data-p="regs">Réguliers</button>
@@ -135,10 +135,9 @@ details.regcard>summary{cursor:pointer;font-weight:600;list-style-position:insid
 </nav>
 
 <div class="pane on" id="prop">
-  <h2>Propositions de garage</h2>
-  <p class="hint">Calculé train par train dans l'ordre chronologique, à partir de la situation actuelle. Une alerte signale qu'il faudra manœuvrer.</p>
-  <p class="small" id="pastNote"></p>
-  <div class="scroll"><table class="stack"><thead><tr><th>Train</th><th>Arrivée</th><th>Départ</th><th class="num">Long.</th><th>Voie proposée</th><th>Remarques</th></tr></thead><tbody id="propBody"></tbody></table></div>
+  <h2>Conflits</h2>
+  <p class="small" id="pastNote" hidden></p>
+  <div class="scroll"><table class="stack"><thead><tr><th>Train</th><th>Arrivée</th><th>Départ</th><th>Voie proposée</th><th>Conflit</th></tr></thead><tbody id="propBody"></tbody></table></div>
 </div>
 
 <div class="pane" id="sit">
@@ -560,12 +559,13 @@ function renderProp(){
  const np=(R.PAST||[]).filter(m=>m.site===cur&&!m.parent&&!m.lightOf).length;
  $('pastNote').textContent=np?`${np} arrivée(s) déjà passée(s) ne sont plus placées : encode-les dans la situation actuelle si elles sont sur les voies.`:'';
  let lastDay=null;
- $('propBody').innerHTML=ms.length?ms.map(m=>{const dk=m.arr!=null?new Date(m.arr).toDateString():'';const head=dk!==lastDay?`<tr class="dayrow"><td colspan="6" data-l="">${m.arr!=null?esc(dayTitle(m.arr)):'Sans date'}</td></tr>`:'';lastDay=dk;const r0_=R.res[m.uid]||{notes:[]},r={...r0_,notes:[...new Set(r0_.notes)]},other=r.site&&r.site!==m.site,sd=SITES[r.site||cur].sides;
-  const where=r.track?`<span class="pill ${r.notes.some(n=>/manœuvre/.test(n))?'ko':other?'':'ok'}">${other||r.site!==cur?esc(SITES[r.site].name)+' ':''}Voie ${esc(r.track)}</span>`:'<span class="pill ko">Aucune</span>';
-  return head+`<tr><td>${m.parent?'↳ ':''}<b>${esc(m.id)}${m.depNum?` → ${esc(m.depNum)}`:''}</b>${m.parent?'<div class="small">loc dételée</div>':''}${m.site!==cur?`<div class="small">vient de ${esc(SITES[m.site].name)}</div>`:''}</td><td class="t">${fmt(m.arr)}</td><td class="t">${fmt(m.dep)}</td><td class="num">${m.len} m</td>
-  <td>${where}${r.alt?`<div class="small">sinon ${esc(r.alt)}</div>`:''}</td>
-  <td>${r.notes.map(n=>`<div class="${/bloqu|manœuvre|Aucune|impasse|hors service|Pas de place/.test(n)?'warn':'small'}">${esc(n)}</div>`).join('')}${r.track?`<div class="small">${Math.round(r.free)} m restants · entre côté ${esc(sd[r.from]||'')}</div>`:''}</td></tr>`}).join('')
- :'<tr><td colspan="6" class="small">Aucun mouvement. Importe un fichier ou ajoute des trains dans l\'onglet Arrivées / départs.</td></tr>';
+ /* seuls les conflits sont affichés : sortie bloquée, manœuvre, impasse, hors service, pas de place */
+ const WARN=/bloqu|manœuvre|Aucune|impasse|hors service|Pas de place/;
+ const cf=ms.map(m=>{const r0=R.res[m.uid]||{notes:[]};return{m,r:r0,w:[...new Set(r0.notes)].filter(n=>WARN.test(n)),none:!r0.track}}).filter(x=>x.w.length||x.none);
+ $('propBody').innerHTML=cf.length?cf.map(({m,r,w,none})=>{const dk=m.arr!=null?new Date(m.arr).toDateString():'';const head=dk!==lastDay?`<tr class="dayrow"><td colspan="5" data-l="">${m.arr!=null?esc(dayTitle(m.arr)):'Sans date'}</td></tr>`:'';lastDay=dk;
+  const where=none?'<span class="pill ko">Aucune</span>':`<span class="pill ko">${r.site!==cur?esc(SITES[r.site].name)+' ':''}Voie ${esc(r.track)}</span>`;
+  return head+`<tr><td><b>${esc(m.id)}${m.depNum?` → ${esc(m.depNum)}`:''}</b></td><td class="t">${fmt(m.arr)}</td><td class="t">${fmt(m.dep)}</td><td>${where}</td><td>${(none&&!w.length?['Aucune voie libre']:w).map(n=>`<div class="warn">${esc(n)}</div>`).join('')}</td></tr>`}).join('')
+ :'<tr><td colspan="5" class="small">Aucun conflit prévu.</td></tr>';
  const al=[...new Set(R.alerts.filter(a=>a.sk===cur).map(a=>a.msg))];
  $('alerts').innerHTML=al.slice(0,6).map(a=>`<div class="alert">${esc(a)}</div>`).join('')+(al.length>6?`<div class="alert">+ ${al.length-6} autres alertes</div>`:'')}
 function renderSit(){
