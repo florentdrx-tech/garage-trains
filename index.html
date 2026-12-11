@@ -960,7 +960,7 @@ $('regList').addEventListener('click',e=>{const d=e.target.dataset||{};
  if(d.regaddfor!=null){const n=d.regaddfor;saveRegs(st=>{const model=st.regs.filter(r=>r.num===n).slice(-1)[0]||{};const id='r'+Date.now();REG_OPEN.add(id);REG_OPEN.add('g:'+n);
   st.regs.push({id,num:n,depNum:model.depNum||'',days:[],arr:model.arr||'12:00',dep:model.dep||'13:00',plus:0,from:model.from||'N',to:model.to||'N',len:model.len||400})});return}
  if(d.regrm!=null)saveRegs(st=>{st.regs.splice(+d.regrm,1)})});
-$('regAdd').addEventListener('click',()=>saveRegs(st=>{const id='r'+Date.now(),n='';REG_F='all';REG_OPEN.add(id);REG_OPEN.add('g:'+n);st.regs.push({id,num:n,days:[1,2,3,4,5],arr:'12:00',dep:'13:00',plus:0,from:'N',to:'N',len:400})}));setTimeout(()=>{const g=document.querySelector('#regList [data-rid="g:"]');if(g){g.scrollIntoView({block:'start',behavior:'smooth'});g.querySelector('[data-f=num]')?.focus({preventScroll:true})}},50)});
+$('regAdd').addEventListener('click',()=>{saveRegs(st=>{const id='r'+Date.now(),n='';REG_F='all';REG_OPEN.add(id);REG_OPEN.add('g:'+n);st.regs.push({id,num:n,days:[1,2,3,4,5],arr:'12:00',dep:'13:00',plus:0,from:'N',to:'N',len:400})});setTimeout(()=>{const g=document.querySelector('#regList [data-rid="g:"]');if(g){g.scrollIntoView({block:'start',behavior:'smooth'});g.querySelector('[data-f=num]')?.focus({preventScroll:true})}},50)});
 
 /* ---------- pont avec la synchronisation (sync.js) ---------- */
 window.FaisceauApp=Object.assign(window.FaisceauApp||{},{
