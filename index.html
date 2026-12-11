@@ -109,7 +109,7 @@ pre,.scroll{overflow-x:auto}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 16px}.chips button{border-radius:99px;min-height:40px}.chips button[aria-selected=true]{background:var(--green);color:#fff;border-color:var(--green)}
 details.reggroup{border:1px solid var(--line);border-radius:12px;margin:10px 0;background:var(--bg)}details.reggroup>summary{padding:12px 14px;font:600 18px "Inter Tight",Inter,sans-serif;cursor:pointer}details.reggroup>div{padding:0 12px 6px}
 details.regcard>summary{cursor:pointer;font-weight:600;list-style-position:inside}details.regcard[open]>summary{margin-bottom:10px}
-.passday{font:700 16px "Inter Tight",Inter,sans-serif;margin:14px 0 4px;padding-bottom:4px;border-bottom:2px solid var(--acc)}.pass{display:flex;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}.pass b{min-width:54px;white-space:nowrap}.pass .t{flex:1}.pass.skipped b,.pass.skipped .t{opacity:.5;text-decoration:line-through}
+.passday{font:700 16px "Inter Tight",Inter,sans-serif;margin:14px 0 4px;padding-bottom:4px;border-bottom:2px solid var(--acc)}.pass{display:flex;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}.pass b{min-width:54px;white-space:nowrap}.pass .t{flex:1}.pass .pbtn{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}.pass .pbtn [aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}@media(max-width:600px){.pass{flex-wrap:wrap}.pass .pbtn{width:100%;justify-content:flex-start}}.pass.skipped b,.pass.skipped .t{opacity:.5;text-decoration:line-through}
 .dayrow td{background:var(--zone);font-weight:700;font-family:"Inter Tight",Inter,sans-serif;font-size:17px;padding:10px 8px;border-bottom:2px solid var(--acc)}
 @media(max-width:600px){.stack tr.dayrow td{padding-inline-start:8px}.stack tr.dayrow td::before{display:none}}
 .tm{border-top:1px solid var(--line);padding:10px 0;display:flex;flex-direction:column;gap:4px}.tm .pill{margin:2px 0}.ck{display:flex;gap:8px;align-items:center;color:var(--ink)}.ck input{width:20px;min-height:20px}
@@ -404,14 +404,14 @@ const DEF_REGS=[
  {id:'r4',num:'47543',days:[0],arr:'11:20',dep:'20:40',plus:0,from:'N',to:'N',len:400},
  ...ROT_48526];
 const dkey=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
-function regOccurrences(st,from,to){const regs=st.regs||DEF_REGS,skips=new Set(st.skips||[]),out=[];
+function regOccurrences(st,from,to){const regs=st.regs||DEF_REGS,skips=new Set(st.skips||[]),stays=new Set(st.stays||[]),out=[];
  const d0=new Date(from);d0.setHours(0,0,0,0);
  for(let t=d0.getTime();t<=to;t+=864e5){const day=new Date(t);day.setHours(0,0,0,0);const wd=day.getDay();
   for(const r of regs){if(!(r.days||[]).includes(wd)||!/^\d{5}$/.test(r.num||''))continue;
    const[ah,am]=(r.arr||'00:00').split(':').map(Number),[dh,dmi]=(r.dep||'00:00').split(':').map(Number);
    const arr=new Date(day.getFullYear(),day.getMonth(),day.getDate(),ah,am).getTime();
    let dep=new Date(day.getFullYear(),day.getMonth(),day.getDate(),dh,dmi).getTime()+(+r.plus||0)*864e5;if(dep<=arr)dep+=864e5;
-   const key=r.id+'|'+dkey(arr);out.push({key,skipped:skips.has(key),rule:r,m:{id:r.num,depNum:/^\d{5}$/.test(r.depNum||'')&&r.depNum!==r.num?r.depNum:'',arr,dep,len:+r.len||400,est:!r.len,trac:'W',from:r.from||'N',to:r.to||'N',locs:[],reg:true,client:r.client||''}})}}
+   const key=r.id+'|'+dkey(arr),stay=stays.has(key);if(stay)dep=null;out.push({key,skipped:skips.has(key),stay,rule:r,m:{stay,id:r.num,depNum:/^\d{5}$/.test(r.depNum||'')&&r.depNum!==r.num?r.depNum:'',arr,dep,len:+r.len||400,est:!r.len,trac:'W',from:r.from||'N',to:r.to||'N',locs:[],reg:true,client:r.client||''}})}}
  return out}
 let REG_USED=new Set();
 function expand(st,sk){const out=[],used=new Set(),SW=swapPlan(st.moves||[]);
@@ -437,7 +437,7 @@ function simulate(){
  REG_USED=new Set();const REG_DEP={};
  {const occ=regOccurrences(peek(DEP_SITE),S.start-3*864e5,S.start+8*864e5).filter(o=>!o.skipped);
   for(const k in SITES)(peek(k).present||[]).forEach(p=>{if(isLoc(p))return;const t=p.added||S.start;
-   const c=occ.filter(o=>o.m.id===baseId(p.id)&&!REG_USED.has(o.key)&&Math.abs(o.m.arr-t)<36*36e5&&o.m.dep>t).sort((a,b)=>Math.abs(a.m.arr-t)-Math.abs(b.m.arr-t))[0];
+   const c=occ.filter(o=>o.m.id===baseId(p.id)&&!REG_USED.has(o.key)&&Math.abs(o.m.arr-t)<36*36e5&&(o.m.dep==null||o.m.dep>t)).sort((a,b)=>Math.abs(a.m.arr-t)-Math.abs(b.m.arr-t))[0];
    if(c){REG_USED.add(c.key);REG_DEP[k+'|'+p.id]=c.m}})}
  const cur=siteId(),ST={};Object.keys(SITES).forEach(k=>ST[k]=peek(k));
  const tr={},where={},ev=[],overdue=[];let MV=[];G_HS=[];
@@ -478,7 +478,7 @@ function simulate(){
    if(!ok.length){r0.notes.push('Aucune voie possible : '+c.map(r=>`${r.k} ${r.ko}`).join(' ; '));alert(home,`${fmt(e.t)} · ${m.id} : aucune voie libre`)}
    else{const b=ok[0],x=b.x,T=tr[b.k].t,sd=SITES[b.sk].sides,ds=SITES[b.sk].dSide;
     T&&(tr[b.k].seq=b.ns);where[m.uid]=b.k;Object.assign(r0,{track:b.k,site:b.sk,free:b.free,alt:ok[1]?.k||null,from:x.from});
-    if(m.reg)r0.notes.push(m.depNum?`Train régulier · même rame, repart comme ${m.depNum}`:'Train régulier');if(m.lightOf)r0.notes.push(`Arrive en machine seule (${m.lightOf})`);if(m.swapNote)r0.notes.push(m.swapNote);if(m.parent)r0.notes.push(`Dételée du ${m.parent}`+(follow?` : suit sa rame à ${SITES[b.sk].name}`:''));
+    if(m.reg&&m.stay)r0.notes.push('Train régulier · reste à Châtelet (pas de départ)');else if(m.reg)r0.notes.push(m.depNum?`Train régulier · même rame, repart comme ${m.depNum}`:'Train régulier');if(m.lightOf)r0.notes.push(`Arrive en machine seule (${m.lightOf})`);if(m.swapNote)r0.notes.push(m.swapNote);if(m.parent)r0.notes.push(`Dételée du ${m.parent}`+(follow?` : suit sa rame à ${SITES[b.sk].name}`:''));
     if(moved){r0.notes.push(`Pas de place à ${SITES[home].name} le ${fmt(e.t)} → garé à ${SITES[b.sk].name}`);alert(home,`${fmt(e.t)} · ${m.id} envoyé à ${SITES[b.sk].name} (voie ${b.k}) : plus de place à ${SITES[home].name}`)}
     if(b.d>0)r0.notes.push(`Ordre de sortie non respecté sur la ${b.k} : manœuvre probable`);
     if(x.trac==='E'&&T.elec==='part')r0.notes.push(`Garer sous la partie électrifiée, côté ${sd.C}`);
@@ -544,7 +544,7 @@ function renderProp(){
 function renderSit(){
  const keep=$('pTr').value;$('pTr').innerHTML=S.tracks.map(t=>`<option>${esc(t.id)}</option>`).join('');if(keep&&S.tracks.some(t=>t.id===keep))$('pTr').value=keep;
  $('sitList').innerHTML=S.tracks.map(t=>{const ps=S.present.filter(p=>p.track===t.id&&!isLoc(p));
-  return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:18px 0 6px"><h3 style="margin:0">Voie ${esc(t.id)} <span class="small">· ${ps.length} engin${ps.length>1?'s':''} · ${Math.max(0,Math.round(t.len-used(ps)))} m libres</span></h3><button class="ic" type="button" data-addon="${esc(t.id)}">+ Ajouter sur la ${esc(t.id)}</button></div>`+(ps.length?`<table class="stack"><thead><tr><th>Ordre</th><th>Train</th><th class="num">Long.</th><th>Départ</th><th>Sort vers</th><th></th></tr></thead><tbody>${ps.map((p,i)=>`<tr><td>${i+1}${i===0?` <span class="small">(côté ${esc(SIDE.C)})</span>`:''}</td><td><b>${esc(p.id)}</b>${p.note?`<div class="small">${esc(p.note)}</div>`:''}</td><td class="num">${p.len} m</td><td><input type="datetime-local" data-dep="${esc(p.id)}" value="${p.dep!=null?dtl(p.dep):''}" aria-label="Départ de ${esc(p.id)}" style="min-width:200px">${p.dep==null&&R.REG_DEP&&R.REG_DEP[siteId()+'|'+p.id]?`<div class="small">Prévu : régulier${R.REG_DEP[siteId()+'|'+p.id].depNum?' · repart comme '+esc(R.REG_DEP[siteId()+'|'+p.id].depNum):''} ${fmt(R.REG_DEP[siteId()+'|'+p.id].dep)}</div>`:p.dep==null&&R.AD&&R.AD[siteId()+'|'+p.id]?`<div class="small">Prévu : ${esc(R.AD[siteId()+'|'+p.id].why)}</div>`:''}</td><td>${SIDE[p.to]}</td><td style="white-space:nowrap"><button class="ic" data-up="${esc(p.id)}" aria-label="Vers Charleroi">◂</button> <button class="ic" data-dn="${esc(p.id)}" aria-label="Vers Namur">▸</button> <button class="ic" data-rp="${esc(p.id)}">Retirer</button></td></tr>`).join('')}</tbody></table>`:'<p class="small">Voie libre.</p>')}).join('')}
+  return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:18px 0 6px"><h3 style="margin:0">Voie ${esc(t.id)} <span class="small">· ${ps.length} engin${ps.length>1?'s':''} · ${Math.max(0,Math.round(t.len-used(ps)))} m libres</span></h3><button class="ic" type="button" data-addon="${esc(t.id)}">+ Ajouter sur la ${esc(t.id)}</button></div>`+(ps.length?`<table class="stack"><thead><tr><th>Ordre</th><th>Train</th><th class="num">Long.</th><th>Départ</th><th>Sort vers</th><th></th></tr></thead><tbody>${ps.map((p,i)=>`<tr><td>${i+1}${i===0?` <span class="small">(côté ${esc(SIDE.C)})</span>`:''}</td><td><b>${esc(p.id)}</b>${p.note?`<div class="small">${esc(p.note)}</div>`:''}</td><td class="num">${p.len} m</td><td><input type="datetime-local" data-dep="${esc(p.id)}" value="${p.dep!=null?dtl(p.dep):''}" aria-label="Départ de ${esc(p.id)}" style="min-width:200px">${p.dep==null&&R.REG_DEP&&R.REG_DEP[siteId()+'|'+p.id]?`<div class="small">${R.REG_DEP[siteId()+'|'+p.id].stay?'Train régulier : reste à Châtelet':`Prévu : régulier${R.REG_DEP[siteId()+'|'+p.id].depNum?' · repart comme '+esc(R.REG_DEP[siteId()+'|'+p.id].depNum):''} ${fmt(R.REG_DEP[siteId()+'|'+p.id].dep)}`}</div>`:p.dep==null&&R.AD&&R.AD[siteId()+'|'+p.id]?`<div class="small">Prévu : ${esc(R.AD[siteId()+'|'+p.id].why)}</div>`:''}</td><td>${SIDE[p.to]}</td><td style="white-space:nowrap"><button class="ic" data-up="${esc(p.id)}" aria-label="Vers Charleroi">◂</button> <button class="ic" data-dn="${esc(p.id)}" aria-label="Vers Namur">▸</button> <button class="ic" data-rp="${esc(p.id)}">Retirer</button></td></tr>`).join('')}</tbody></table>`:'<p class="small">Voie libre.</p>')}).join('')}
 function renderMov(){
  const ms=[...S.moves].sort((a,b)=>(a.arr??0)-(b.arr??0));
  $('movBody').innerHTML=ms.length?ms.map(m=>`<tr><td><b>${esc(m.id)}</b></td><td class="t">${fmt(m.arr)}</td><td class="t">${fmt(m.dep)}</td><td class="num">${m.len} m</td><td>${SIDE[m.from]} → ${SIDE[m.to]}</td><td><button class="ic" data-rm="${esc(m.id)}">Retirer</button></td></tr>`).join(''):'<tr><td colspan="6" class="small">Aucun train.</td></tr>'}
@@ -912,10 +912,10 @@ function renderRegs(){const st=regState(),regs=st.regs||DEF_REGS;
  const nums=[...new Set(regs.map(r=>r.num).filter(Boolean))].sort();if(REG_F!=='all'&&!nums.includes(REG_F))REG_F='all';
  $('regTabs').innerHTML=['all',...nums].map(n=>`<button type="button" role="tab" data-regf="${esc(n)}" aria-selected="${REG_F===n}">${n==='all'?'Tous':esc(n)}</button>`).join('');
  const sd=SITES.chatelet.sides,opt=v=>`<option value="C"${v==='C'?' selected':''}>${esc(sd.C)}</option><option value="N"${v==='N'?' selected':''}>${esc(sd.N)}</option>`;
- const occ=regOccurrences(st,Date.now()-2*36e5,Date.now()+7*864e5).filter(o=>o.m.dep>Date.now()-2*36e5&&(REG_F==='all'||o.m.id===REG_F)).sort((a,b)=>a.m.arr-b.m.arr);
+ const occ=regOccurrences(st,Date.now()-2*36e5,Date.now()+7*864e5).filter(o=>(o.stay?o.m.arr>Date.now()-864e5:o.m.dep>Date.now()-2*36e5)&&(REG_F==='all'||o.m.id===REG_F)).sort((a,b)=>a.m.arr-b.m.arr);
  let last=null;
  $('regNext').innerHTML=occ.length?occ.map(o=>{const dk=dkey(o.m.arr),head=dk!==last?`<div class="passday">${esc(dayTitle(o.m.arr))}</div>`:'';last=dk;
-  return head+`<div class="pass${o.skipped?' skipped':''}"><b>${esc(o.m.id)}${o.m.depNum?` → ${esc(o.m.depNum)}`:''}</b><span class="t">${hm(o.m.arr)} → ${dayDiff(o.m.dep)!==dayDiff(o.m.arr)?fmt(o.m.dep):hm(o.m.dep)}</span><button class="ic" data-skip="${esc(o.key)}">${o.skipped?'Rétablir':'Supprimer ce jour'}</button></div>`}).join(''):'<p class="small">Aucun passage prévu cette semaine.</p>';
+  return head+`<div class="pass${o.skipped?' skipped':''}"><b>${esc(o.m.id)}${o.m.depNum?` → ${esc(o.m.depNum)}`:''}</b><span class="t">${hm(o.m.arr)} → ${o.stay?'<em>reste à Châtelet</em>':dayDiff(o.m.dep)!==dayDiff(o.m.arr)?fmt(o.m.dep):hm(o.m.dep)}</span><span class="pbtn"><button class="ic" data-stay="${esc(o.key)}" aria-pressed="${!!o.stay}">${o.stay?'Remettre le départ':'Reste à Châtelet'}</button><button class="ic" data-skip="${esc(o.key)}">${o.skipped?'Rétablir':'Supprimer ce jour'}</button></span></div>`}).join(''):'<p class="small">Aucun passage prévu cette semaine.</p>';
  const card=(r,i)=>`<details class="regcard" data-rid="${esc(r.id)}"${REG_OPEN.has(r.id)?' open':''}><summary>${esc(daysTxt(r))} · ${esc(r.arr)} → ${esc(r.dep)}${+r.plus?` (+${+r.plus} j)`:''}${r.depNum&&r.depNum!==r.num?` · repart comme ${esc(r.depNum)}`:''}</summary>
   <div class="grid">
    <div><label>Train à l’arrivée</label><input data-reg="${i}" data-f="num" value="${esc(r.num)}" inputmode="numeric"></div>
@@ -934,7 +934,8 @@ function renderRegs(){const st=regState(),regs=st.regs||DEF_REGS;
   return `<details class="reggroup" data-rid="${esc(gid)}"${REG_OPEN.has(gid)||REG_F!=='all'?' open':''}><summary>${n?esc(n):'Nouveau train'} <span class="small">· ${rs.length} règle${rs.length>1?'s':''}</span></summary><div>${rs.map(([r,i])=>card(r,i)).join('')}<div class="row"><button class="ic" type="button" data-regaddfor="${esc(n)}">+ Ajouter une règle${n?' pour le '+esc(n):''}</button></div></div></details>`}).join('')}
 $('regTabs').addEventListener('click',e=>{const f=e.target.dataset?.regf;if(f==null)return;REG_F=f;renderRegs()});
 $('regList').addEventListener('toggle',e=>{const id=e.target.dataset?.rid;if(!id)return;e.target.open?REG_OPEN.add(id):REG_OPEN.delete(id)},true);
-$('regNext').addEventListener('click',e=>{const k=e.target.dataset?.skip;if(!k)return;saveRegs(st=>{const s2=new Set(st.skips||[]);s2.has(k)?s2.delete(k):s2.add(k);const lim=dkey(Date.now()-3*864e5);st.skips=[...s2].filter(x=>x.split('|')[1]>=lim)})});
+$('regNext').addEventListener('click',e=>{const st0=e.target.dataset?.stay;if(st0){saveRegs(st=>{const s2=new Set(st.stays||[]);s2.has(st0)?s2.delete(st0):s2.add(st0);const lim=dkey(Date.now()-14*864e5);st.stays=[...s2].filter(x=>x.split('|')[1]>=lim)});return}
+ const k=e.target.dataset?.skip;if(!k)return;saveRegs(st=>{const s2=new Set(st.skips||[]);s2.has(k)?s2.delete(k):s2.add(k);const lim=dkey(Date.now()-3*864e5);st.skips=[...s2].filter(x=>x.split('|')[1]>=lim)})});
 $('regList').addEventListener('change',e=>{const d=e.target.dataset;if(d.reg==null)return;const i=+d.reg,el=e.target;if(d.f==='num')REG_OPEN.add('g:'+el.value.trim());saveRegs(st=>{const r=st.regs[i];if(!r)return;
  if(d.day!=null){const v=+d.day;r.days=el.checked?[...new Set([...(r.days||[]),v])]:(r.days||[]).filter(x=>x!==v)}
  else if(d.f==='len'||d.f==='plus')r[d.f]=num(el.value);else r[d.f]=el.value.trim()})});
