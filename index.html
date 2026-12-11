@@ -59,7 +59,7 @@ pre,.scroll{overflow-x:auto}
 <section class="band tco">
 <div class="wrap">
   <div class="top">
-    <div><label for="site" style="color:#ffe3e6">Gare</label><select id="site" style="max-width:220px;margin-bottom:10px;background:#9b0010;color:#fff;border-color:#ff8f99;font-weight:600"></select><h1>Où garer les trains</h1><p>Propositions de voie selon les arrivées, les départs, la longueur utile et l'ordre de sortie. Châtelet en priorité, Monceau en secours.</p></div>
+    <div><label for="site" style="color:#ffe3e6">Gare</label><select id="site" style="max-width:320px;margin-bottom:10px;background:#9b0010;color:#fff;border-color:#ff8f99;font-weight:600"></select><h1>Où garer les trains</h1><p>Propositions de voie selon les arrivées, les départs, la longueur utile et l'ordre de sortie. Châtelet en priorité, Monceau en secours.</p></div>
     <div class="clock"><b id="clk">--:--</b><label class="viewat"><span>Voir au</span><input id="viewAt" type="datetime-local" aria-label="Date et heure affichées"></label><button id="nowBtn" type="button">Maintenant</button></div>
   </div>
   <input id="slider" type="range" min="0" max="100" value="0" aria-label="Heure affichée sur le schéma">
@@ -461,7 +461,7 @@ MV=MV.filter(m=>!PAST.includes(m));
  MV.forEach(m=>{if(m.arr!=null)ev.push({t:m.arr,k:1,m});if(m.dep!=null)ev.push({t:m.dep,k:0,id:m.uid})});
  ev.sort((a,b)=>a.t-b.t||a.k-b.k);
  const snap=t=>R.snaps.push({t,s:Object.fromEntries(Object.entries(tr).map(([k,v])=>[k,v.seq.slice()]))});
- R={snaps:[],res:{},alerts:[],end:S.start,MV,AD,PAST,REG_DEP};snap(-Infinity);
+ R={snaps:[],res:{},alerts:[],over:[],end:S.start,MV,AD,PAST,REG_DEP};snap(-Infinity);
  const res=R.res,alert=(sk,msg)=>R.alerts.push({sk,msg});
  overdue.forEach(([k,m])=>alert(k,m));  // la situation actuelle fait foi : un engin dont l'heure de départ est passée reste sur le plan
  MV.forEach(m=>res[m.uid]={track:null,site:null,notes:[],alt:null});
@@ -483,6 +483,7 @@ MV=MV.filter(m=>!PAST.includes(m));
    const bk=follow?null:BACKUP[home];
    if(!ok.length&&bk){const n0=c.length;tryOn(bk,{...m,from:'N',to:'N'});ok=c.slice(n0).filter(r=>!r.ko).sort((a,b)=>a.sc-b.sc);moved=ok.length>0}
    const r0=res[m.uid];
+   if(!ok.length||moved)R.over.push({site:home,t:e.t});
    if(!ok.length){r0.notes.push('Aucune voie possible : '+c.map(r=>`${r.k} ${r.ko}`).join(' ; '));alert(home,`${fmt(e.t)} · ${m.id} : aucune voie libre`)}
    else{const b=ok[0],x=b.x,T=tr[b.k].t,sd=SITES[b.sk].sides,ds=SITES[b.sk].dSide;
     T&&(tr[b.k].seq=b.ns);where[m.uid]=b.k;Object.assign(r0,{track:b.k,site:b.sk,free:b.free,alt:ok[1]?.k||null,from:x.from});
@@ -497,12 +498,22 @@ MV=MV.filter(m=>!PAST.includes(m));
    }
   snap(e.t);R.end=Math.max(R.end,e.t)}
 }
+/* couleur du menu des gares : vert = voies libres, orange = libres mais plus de trains que de voies prévus, rouge = plus de voie libre */
+function siteStatus(sk){const t=viewT||S.start,st=stateAt(t),ids=(peek(sk).tracks||[]).map(x=>x.id);
+ const free=ids.filter(id=>!(st[id]||[]).length&&!hsOn(id,t,t+6e4).length).length;
+ if(!free)return{c:'red',free,txt:'complet'};
+ if((R.over||[]).some(o=>o.site===sk&&o.t>=t-15*6e4&&o.t<=t+24*36e5))return{c:'orange',free,txt:free+' libre'+(free>1?'s':'')+' · trop de trains'};
+ return{c:'green',free,txt:free+' voie'+(free>1?'s':'')+' libre'+(free>1?'s':'')}}
+const ST_COL={green:'#1e7e34',orange:'#e07800',red:'#5c0008'};
+function colorSites(){const el=$('site');if(!el||!R)return;
+ [...el.options].forEach(o=>{if(!SITES[o.value])return;const s=siteStatus(o.value);o.style.background=ST_COL[s.c];o.style.color='#fff';o.textContent=SITES[o.value].name+' · '+s.txt});
+ const s=siteStatus(siteId());el.style.background=ST_COL[s.c];el.title=s.txt}
 function stateAt(t){let s=R.snaps[0];for(const x of R.snaps){if(x.t<=t)s=x;else break}return s.s}
 
 /* ---------- TCO ---------- */
 let viewT=0;const svg=$('svg'),fig=$('fig');
 const isPC=()=>matchMedia('(min-width:1100px)').matches;
-function draw(){if(isPC()){drawOn($('svg'),'chatelet');drawOn($('svg2'),'monceau')}else drawOn($('svg'),siteId())}
+function draw(){try{colorSites()}catch(e){}if(isPC()){drawOn($('svg'),'chatelet');drawOn($('svg2'),'monceau')}else drawOn($('svg'),siteId())}
 function drawOn(svg,sk){const ST=peek(sk),TR=ST.tracks||[],SIDE=SITES[sk].sides,HS=ST.hs||[];
  const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
  const st=stateAt(viewT),n=TR.length,padL=W<520?44:64,padR=W<520?14:24,top=36,rowH=(H-top-30)/Math.max(n,1);
