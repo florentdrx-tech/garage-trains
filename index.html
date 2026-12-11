@@ -422,7 +422,7 @@ function regOccurrences(st,from,to){const all=regOccRaw(st,from,to+10*864e5).sor
  return all.filter(o=>o.m.arr<=to)}
 let REG_USED=new Set();
 function expand(st,sk){const out=[],used=new Set(),SW=swapPlan(st.moves||[]);
- const regMoves=sk===DEP_SITE?regOccurrences(st,S.start-864e5,S.start+8*864e5).filter(o=>!o.skipped&&!o.absorbed&&!REG_USED.has(o.key)).map(o=>o.m).filter(m=>!(st.moves||[]).some(x=>x.id===m.id&&Math.abs((x.arr||0)-m.arr)<3*36e5)):[];
+ const regMoves=sk===DEP_SITE?regOccurrences(st,S.start-10*864e5,S.start+8*864e5).filter(o=>!o.skipped&&!o.absorbed&&!REG_USED.has(o.key)&&(o.stay?(o.m.dep==null||o.m.dep>S.start):o.m.arr>S.start-864e5)).map(o=>o.m).filter(m=>!(st.moves||[]).some(x=>x.id===m.id&&Math.abs((x.arr||0)-m.arr)<3*36e5)):[];
  for(const m0 of [...(st.moves||[]),...regMoves]){const m={...m0};
  if(m.dep==null&&m.arr!=null){const d=planDep([m.id],m.client,m.arr,used);if(d){m.dep=d.dep;m.to=sk==='monceau'?'N':(d.side||sideFor(d.dest,sk));m.planNote=`part ${d.num} → ${d.dest} ${fmt(d.dep)}`}}
  const L=[];const light=kind(m.id)==='light';if(light)continue;m.trac='W';  // seules les rames comptent : pas de machines ni de traction
@@ -442,9 +442,9 @@ function simulate(){
  const baseId=id=>String(id||'').replace(/\s*\(\d+\)$/,'');
  /* un train déjà sur les voies remplace son passage régulier le plus proche (avant ou après son ajout) et en reprend l'heure de départ */
  REG_USED=new Set();const REG_DEP={};
- {const occ=regOccurrences(peek(DEP_SITE),S.start-3*864e5,S.start+8*864e5).filter(o=>!o.skipped&&!o.absorbed);
+ {const occ=regOccurrences(peek(DEP_SITE),S.start-10*864e5,S.start+8*864e5).filter(o=>!o.skipped&&!o.absorbed);
   for(const k in SITES)(peek(k).present||[]).forEach(p=>{if(isLoc(p))return;const t=p.added||S.start;
-   const c=occ.filter(o=>o.m.id===baseId(p.id)&&!REG_USED.has(o.key)&&Math.abs(o.m.arr-t)<36*36e5&&(o.m.dep==null||o.m.dep>t)).sort((a,b)=>Math.abs(a.m.arr-t)-Math.abs(b.m.arr-t))[0];
+   const c=occ.filter(o=>o.m.id===baseId(p.id)&&!REG_USED.has(o.key)&&(Math.abs(o.m.arr-t)<36*36e5||(o.stay&&o.m.arr<t))&&(o.m.dep==null||o.m.dep>t)).sort((a,b)=>Math.abs(a.m.arr-t)-Math.abs(b.m.arr-t))[0];
    if(c){REG_USED.add(c.key);REG_DEP[k+'|'+p.id]=c.m}})}
  const cur=siteId(),ST={};Object.keys(SITES).forEach(k=>ST[k]=peek(k));
  const tr={},where={},ev=[],overdue=[];let MV=[];G_HS=[];
@@ -456,7 +456,8 @@ function simulate(){
    if(o.dep!=null)ev.push({t:o.dep,k:0,id:o.uid})});
   MV=MV.concat(expand(st,k))}
  /* une arrivée déjà passée est censée être dans la situation actuelle : on ne la replace plus sur les voies */
- const PAST=MV.filter(m=>m.arr!=null&&m.arr<S.start-15*6e4);MV=MV.filter(m=>!PAST.includes(m));
+ const PAST=MV.filter(m=>m.arr!=null&&m.arr<S.start-15*6e4&&!(m.reg&&m.stay));  // une rame « reste à Châtelet » est toujours sur une voie
+MV=MV.filter(m=>!PAST.includes(m));
  MV.forEach(m=>{if(m.arr!=null)ev.push({t:m.arr,k:1,m});if(m.dep!=null)ev.push({t:m.dep,k:0,id:m.uid})});
  ev.sort((a,b)=>a.t-b.t||a.k-b.k);
  const snap=t=>R.snaps.push({t,s:Object.fromEntries(Object.entries(tr).map(([k,v])=>[k,v.seq.slice()]))});
@@ -919,7 +920,7 @@ function renderRegs(){const st=regState(),regs=st.regs||DEF_REGS;
  const nums=[...new Set(regs.map(r=>r.num).filter(Boolean))].sort();if(REG_F!=='all'&&!nums.includes(REG_F))REG_F='all';
  $('regTabs').innerHTML=['all',...nums].map(n=>`<button type="button" role="tab" data-regf="${esc(n)}" aria-selected="${REG_F===n}">${n==='all'?'Tous':esc(n)}</button>`).join('');
  const sd=SITES.chatelet.sides,opt=v=>`<option value="C"${v==='C'?' selected':''}>${esc(sd.C)}</option><option value="N"${v==='N'?' selected':''}>${esc(sd.N)}</option>`;
- const occ=regOccurrences(st,Date.now()-2*36e5,Date.now()+7*864e5).filter(o=>(o.stay?o.m.arr>Date.now()-864e5:o.m.dep>Date.now()-2*36e5)&&(REG_F==='all'||o.m.id===REG_F)).sort((a,b)=>a.m.arr-b.m.arr);
+ const occ=regOccurrences(st,Date.now()-10*864e5,Date.now()+7*864e5).filter(o=>(o.stay?(o.m.dep==null||o.m.dep>Date.now()):o.m.dep>Date.now()-12*36e5)&&(REG_F==='all'||o.m.id===REG_F)).sort((a,b)=>a.m.arr-b.m.arr);
  let last=null;
  $('regNext').innerHTML=occ.length?occ.map(o=>{const dk=dkey(o.m.arr),head=dk!==last?`<div class="passday">${esc(dayTitle(o.m.arr))}</div>`:'';last=dk;
   return head+`<div class="pass${o.skipped||o.absorbed?' skipped':''}"><b>${esc(o.m.id)}${o.m.depNum?` → ${esc(o.m.depNum)}`:''}</b><span class="t">${hm(o.m.arr)} → ${o.stay?`<em>reste · repart ${o.m.dep!=null?fmt(o.m.dep):'?'}</em>`:o.absorbed?'<em>rame déjà à Châtelet</em>':dayDiff(o.m.dep)!==dayDiff(o.m.arr)?fmt(o.m.dep):hm(o.m.dep)}</span><span class="pbtn"><button class="ic" data-stay="${esc(o.key)}" aria-pressed="${!!o.stay}">${o.stay?'Remettre le départ':'Reste à Châtelet'}</button><button class="ic" data-skip="${esc(o.key)}">${o.skipped?'Rétablir':'Supprimer ce jour'}</button></span></div>`}).join(''):'<p class="small">Aucun passage prévu cette semaine.</p>';
